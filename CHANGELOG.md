@@ -7,6 +7,13 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### [Unreleased]
 
+- A plain `--judge` run now asks the judge a second time about each
+  paragraph or sentence that got a note, and reports the note only when
+  the second answer gives it too. The judge does not always give the same
+  answer to the same question, so before, a note could show in one run and
+  not in the next. stderr says how many notes were left out, and `--strict`
+  still shows them all with one ask. A plain run on this README went from
+  135 requests to about 168, and from $0.024 to about $0.026.
 - `positive-form` now runs in a plain `--judge` run. Before, only
   `--strict` or `--select positive-form` ran it. Its question is unchanged.
   The triage question now also sends a paragraph on to the sentence rules
