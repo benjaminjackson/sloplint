@@ -60,8 +60,8 @@ module Sloplint
           o.on("--select IDS", "Only run these rules (comma-separated rule ids or categories).") { |v| select = v.split(",").map(&:strip) }
           o.on("--ignore IDS", "Skip these rules (comma-separated rule ids or categories).") { |v| ignore = v.split(",").map(&:strip) }
           o.on("--strict", "Run the rules that are off by default, ask the sentence rules about",
-               "every sentence, and keep low-confidence notes; about three times the",
-               "requests of a default run. Low-confidence notes are places to look,",
+               "every sentence, and keep low-confidence notes; more requests than",
+               "a default run. Low-confidence notes are places to look,",
                "not findings.") { strict = true }
           o.on("--register TEXT", "Who reads the document (default: #{Engine::DEFAULT_REGISTER}).") { |v| opts[:register] = v }
           o.on("--backend NAME", "Which adapter to use.") { |v| opts[:backend] = v }
