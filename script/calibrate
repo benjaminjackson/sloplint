@@ -228,12 +228,13 @@ def run(opts)
     cells = BANDS.map do |band, floor|
       rows = of_rule.select { |x| x[:confidence] >= floor }
       pct = rows.empty? ? nil : 100.0 * rows.count { |x| x[:flagged] == x[:flagged_again] } / rows.size
-      short << [r.id, pct, rows.size] if band == "high" && r.confidence != "low" && pct && pct < 90
       rows.empty? ? "-" : format("%d %5.1f%%", rows.size, pct)
     end
     either = of_rule.select { |x| reported.(x[:flagged], x[:confidence]) || reported.(x[:flagged_again], x[:confidence_again]) }
     both = either.count { |x| reported.(x[:flagged], x[:confidence]) && reported.(x[:flagged_again], x[:confidence_again]) }
     cells << (either.empty? ? "-" : format("%d %5.1f%%", either.size, 100.0 * both / either.size))
+    # The stability gate: a rule on by default whose reported notes repeat in under 90 percent.
+    short << [r.id, 100.0 * both / either.size, either.size] if r.confidence != "low" && !either.empty? && 100.0 * both / either.size < 90
     puts format("  %-*s %s", idw, r.id, cells.map { |c| c.rjust(16) }.join)
   end
 
@@ -276,8 +277,10 @@ def run(opts)
   end
   hc = scored.select { |x| x[:confidence] >= 0.7 }
   ag = hc.empty? ? 0 : 100.0 * hc.count { |x| x[:flagged] == x[:flagged_again] } / hc.size
-  puts format("  %-4s check agreement at >= 0.7: %.1f%% of %d", ag >= 90 ? "ok" : "FAIL", ag, hc.size)
-  # A rule on by default under the 90 percent line, by name.
+  # Agreement over all units: shown, not gated, because clean units agree by default.
+  puts format("  info check agreement at >= 0.7: %.1f%% of %d units", ag, hc.size)
+  # The gate: every rule on by default repeats at least 90 percent of its reported notes.
+  puts format("  %-4s reported notes repeat >= 90%% for every rule on by default", short.empty? ? "ok" : "FAIL")
   short.each { |id, pct, n| puts format("  short  %s  %.1f%% of %d", id, pct, n) }
 end
 
