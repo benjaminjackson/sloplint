@@ -7,6 +7,14 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### [Unreleased]
 
+- New judge rule `said-before` (`info`, off by default): a sentence that
+  says again what the text above it under the same heading already said,
+  such as a closing sentence that names a term an earlier paragraph
+  already defined. `--select said-before` or `--strict` runs it. To make
+  this possible, every sentence request now also carries the paragraphs
+  above the sentence's paragraph under the same heading, up to 1,500
+  characters; a list item, a table cell or a callout gets none. On a
+  12,400-word document a plain run sent about 6 percent more input tokens.
 - A plain `--judge` run now asks the judge a second time about each
   paragraph or sentence that got a note, and reports the note only when
   the second answer gives it too. The judge does not always give the same

@@ -113,10 +113,13 @@ def retrying(&)
   with_retries(max_tries: 6, base_sleep_seconds: 5, max_sleep_seconds: 60, rescue: Sloplint::Judge::BackendError, &)
 end
 
-# Units of one text: the first PARAS_PER_TEXT paragraphs of three or more sentences, and their sentences.
+# Units of one text: the first PARAS_PER_TEXT paragraphs of three or more sentences, their sentences,
+# and for each paragraph the earlier text a sentence request carries, read from the whole text.
 def units(text)
-  paras = Sloplint::Split.paragraphs(text).select { |p| p.sentences.size >= 3 }.first(PARAS_PER_TEXT)
-  [paras, paras.flat_map { |p| p.sentences.each_index.map { |i| [p, i] } }]
+  all = Sloplint::Split.paragraphs(text)
+  earlier = all.zip(Sloplint::Judge::Engine.earlier_texts(all, text)).to_h
+  paras = all.select { |p| p.sentences.size >= 3 }.first(PARAS_PER_TEXT)
+  [paras, paras.flat_map { |p| p.sentences.each_index.map { |i| [p, i] } }, earlier]
 end
 
 # P(a pos value exceeds a neg value), ties at half. Equal to the Mann-Whitney AUC.
@@ -137,9 +140,9 @@ def score(texts, side, rules, backend, reg, reader)
   pq = eng.questions_for(para_rules, register)
   sq = eng.questions_for(sent_rules, register)
   jobs = texts.flat_map do |t|
-    paras, sents = units(t["text"])
+    paras, sents, earlier = units(t["text"])
     paras.map { |p| [pq, { "register" => register, "paragraph" => p.text, "sentence_count" => p.sentences.size }] } +
-      sents.map { |(p, i)| [sq, { "register" => register, "paragraph" => { "sentences" => p.sentences.map(&:text) }, "target_index" => i, "target" => p.sentences[i].text }] }
+      sents.map { |(p, i)| [sq, { "register" => register, "earlier" => earlier.fetch(p), "paragraph" => { "sentences" => p.sentences.map(&:text) }, "target_index" => i, "target" => p.sentences[i].text }] }
   end.reject { |q, _| q.empty? }
   twice = eng.in_parallel(jobs, 8) { |(q, state)| [retrying { backend.ask(state, q) }, retrying { backend.ask(state, q) }] }
   jobs.zip(twice).flat_map do |(q, _), (a, b)|

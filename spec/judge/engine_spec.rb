@@ -52,6 +52,45 @@ RSpec.describe Sloplint::Judge::Engine do
     expect(result.notes.map(&:rule).tally).to eq("wrap-up" => 1, "no-news" => 6)
   end
 
+  describe "the earlier text a sentence request carries" do
+    def earlier_of(doc, markdown: true)
+      backend = FakeBackend.new { |_s, _n, q| level(q["criteria"].size - 1) }
+      described_class.scan(doc, rules: [sent_rule], backend: backend, markdown:)
+      backend.calls.map(&:first).uniq.to_h { |s| [s["target"], s["earlier"]] }
+    end
+
+    it "is the paragraphs above under the same heading, and empty under a new heading" do
+      doc = "# One\n\nAlpha is first. It runs.\n\nBeta is second.\n\n## Two\n\nGamma is third.\n\nDelta is fourth.\n"
+      earlier = earlier_of(doc)
+      expect(earlier["Alpha is first."]).to eq("")
+      expect(earlier["Beta is second."]).to eq("Alpha is first. It runs.")
+      expect(earlier["Gamma is third."]).to eq("")
+      expect(earlier["Delta is fourth."]).to eq("Gamma is third.")
+    end
+
+    it "reads a setext underline as a heading and a # in fenced code as code" do
+      doc = "Alpha is first.\n\nTitle\n-----\n\nBeta is second.\n\n```\n# not a heading\n```\n\nGamma is third.\n"
+      earlier = earlier_of(doc)
+      expect(earlier["Beta is second."]).to eq("")
+      expect(earlier["Gamma is third."]).to eq("Beta is second.")
+    end
+
+    it "is empty for a list item" do
+      earlier = earlier_of("Alpha is first.\n\n- Beta is second.\n")
+      expect(earlier["Beta is second."]).to eq("")
+    end
+
+    it "keeps the whole sentences nearest the target within the bound" do
+      sentence = "#{"word " * 60}end."
+      doc = Array.new(12) { |i| "Para #{i} #{sentence}" }.join("\n\n") + "\n\nLast one here.\n"
+      earlier = earlier_of(doc)["Last one here."]
+      expect(earlier.length).to be <= described_class::EARLIER_CHARS
+      expect(earlier).to end_with("Para 11 #{sentence}")
+      expect(earlier).not_to include("Para 0 ")
+      expect(earlier.split("\n\n")).to all(start_with("Para "))
+    end
+  end
+
   # A bullet is not a paragraph however many sentences it holds, so it gets
   # no paragraph question, and its sentences go straight to the sentence
   # rules as a short paragraph's do.

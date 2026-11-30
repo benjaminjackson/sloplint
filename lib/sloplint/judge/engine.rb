@@ -14,6 +14,13 @@ module Sloplint
       DEFAULT_REGISTER = Sloplint::DEFAULT_REGISTER
       RANK = { "high" => 0, "medium" => 1, "low" => 2 }.freeze
       MIN_SENTENCES = 3
+      # The most characters of earlier text a sentence request carries. See
+      # `earlier_texts` and docs/JUDGE.md "Earlier text".
+      EARLIER_CHARS = 1500
+      # A heading line: "#" to "######" and a space or the end of the line,
+      # or the "=" or "-" underline of a setext heading under a line of text.
+      ATX_HEADING = /^ {0,3}\#{1,6}(?:[ \t]|$)/
+      SETEXT_HEADING = /^[ \t]*\S[^\n]*\n {0,3}(?:=+|-{2,})[ \t]*$/
 
       # left_out: notes a default run dropped because the second ask did not
       # repeat them.
@@ -143,8 +150,10 @@ module Sloplint
           targets = strict || para_rules.empty? ? paragraphs : (paragraphs - eligible + flagged.uniq).sort_by(&:offset)
           jobs = targets.flat_map { |p| p.sentences.each_index.map { |i| [p, i] } }
           questions = questions_for(sent_rules, register)
+          earlier = paragraphs.zip(earlier_texts(paragraphs, text, markdown:)).to_h
           states = jobs.map do |p, i|
-            { "register" => register, "paragraph" => { "sentences" => p.sentences.map(&:asked) },
+            { "register" => register, "earlier" => earlier.fetch(p),
+              "paragraph" => { "sentences" => p.sentences.map(&:asked) },
               "target_index" => i, "target" => p.sentences[i].asked }
           end
           answered = in_parallel(states, concurrency) { |state| backend.ask(state, questions) }
@@ -160,6 +169,49 @@ module Sloplint
         end
 
         Result.new(notes: notes.sort_by { |n| [n.line, n.column] }, usage: usage, left_out: left_out)
+      end
+
+      # For each paragraph, the text above it under the same heading, as the
+      # model is shown it: whole sentences, paragraphs in reading order and
+      # separated by a blank line, and an empty string for the first
+      # paragraph under a heading or for a list item, a table cell or a
+      # callout. A sentence request carries it as
+      # "earlier", so a question can ask whether the target says again what
+      # the reader was already told. It is bounded to EARLIER_CHARS, filled
+      # from the sentence nearest the target backwards, because every
+      # sentence request pays for it: on a long section it would otherwise
+      # grow with the square of the section. markdown: read headings from the
+      # copy with code blanked, so a "#" comment in a fenced block is not one.
+      def earlier_texts(paragraphs, text, markdown: false)
+        source = markdown ? Split.blank(text) : text
+        starts = source.to_enum(:scan, ATX_HEADING).map { Regexp.last_match.begin(0) } +
+                 source.to_enum(:scan, SETEXT_HEADING).map { Regexp.last_match.begin(0) }
+        starts.sort!
+        section = paragraphs.map { |p| starts.count { |s| s < p.offset } }
+        paragraphs.each_index.map do |i|
+          # A list item, a table cell or a callout is an entry read on its
+          # own, and a reference list repeats its pattern on purpose: read
+          # against gem READMEs, a command list's "Resume the program." and a
+          # table's "Yes!" read as saying again what the entries above said.
+          next "" if paragraphs[i].item
+
+          kept = []
+          room = EARLIER_CHARS
+          (i - 1).downto(0) do |j|
+            break if section[j] != section[i]
+
+            sentences = []
+            paragraphs[j].sentences.reverse_each do |s|
+              break if s.asked.length + 1 > room
+
+              room -= s.asked.length + 1
+              sentences.unshift(s.asked)
+            end
+            kept.unshift(sentences.join(" ")) unless sentences.empty?
+            break if sentences.size < paragraphs[j].sentences.size
+          end
+          kept.join("\n\n")
+        end
       end
 
       # found holds [state, rule, note] for each note the first answers made.
