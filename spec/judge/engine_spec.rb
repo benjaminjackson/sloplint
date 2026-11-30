@@ -75,6 +75,24 @@ RSpec.describe Sloplint::Judge::Engine do
       expect(earlier["Gamma is third."]).to eq("Beta is second.")
     end
 
+    it "reads a setext underline in a CRLF file as a heading" do
+      earlier = earlier_of("Alpha is first.\r\n\r\nTitle\r\n-----\r\n\r\nBeta is second.\r\n")
+      expect(earlier["Beta is second."]).to eq("")
+    end
+
+    it "stops at a heading behind a list marker or a quote marker" do
+      ["- # Setup", "1. # Setup", "> # Title"].each do |heading|
+        earlier = earlier_of("Alpha is first.\n\n#{heading}\n\nBeta is second.\n", markdown: true)
+        expect(earlier["Beta is second."]).to eq(""), heading
+      end
+    end
+
+    it "counts the blank line between paragraphs against the bound" do
+      doc = Array.new(15) { |i| format("P%02d %s.", i, "x" * 94) }.join("\n\n") + "\n\nLast one here.\n"
+      earlier = earlier_of(doc)["Last one here."]
+      expect(earlier.length).to be <= described_class::EARLIER_CHARS
+    end
+
     it "is empty for a list item" do
       earlier = earlier_of("Alpha is first.\n\n- Beta is second.\n")
       expect(earlier["Beta is second."]).to eq("")

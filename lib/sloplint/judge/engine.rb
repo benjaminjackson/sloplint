@@ -19,8 +19,10 @@ module Sloplint
       EARLIER_CHARS = 1500
       # A heading line: "#" to "######" and a space or the end of the line,
       # or the "=" or "-" underline of a setext heading under a line of text.
-      ATX_HEADING = /^ {0,3}\#{1,6}(?:[ \t]|$)/
-      SETEXT_HEADING = /^[ \t]*\S[^\n]*\n {0,3}(?:=+|-{2,})[ \t]*$/
+      # A list marker or a ">" may come before the "#", as CommonMark allows
+      # ("- # Setup", "> # Title"). \r? lets a CRLF file end the underline.
+      ATX_HEADING = /^ {0,3}(?:(?:[-*+]|\d+[.)])[ \t]+|>[ \t]?)*\#{1,6}(?:[ \t]|$)/
+      SETEXT_HEADING = /^[ \t]*\S[^\n]*\n {0,3}(?:=+|-{2,})[ \t]*\r?$/
 
       # left_out: notes a default run dropped because the second ask did not
       # repeat them.
@@ -202,9 +204,16 @@ module Sloplint
 
             sentences = []
             paragraphs[j].sentences.reverse_each do |s|
-              break if s.asked.length + 1 > room
+              # What joining this sentence adds besides its text: nothing for
+              # the first one kept, "\n\n" when it ends a paragraph above one
+              # already kept, " " before a later sentence of its own paragraph.
+              separator = if !sentences.empty? then 1
+                          elsif kept.empty? then 0
+                          else 2
+                          end
+              break if s.asked.length + separator > room
 
-              room -= s.asked.length + 1
+              room -= s.asked.length + separator
               sentences.unshift(s.asked)
             end
             kept.unshift(sentences.join(" ")) unless sentences.empty?
