@@ -7,6 +7,11 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### [Unreleased]
 
+- `positive-form` now runs in a plain `--judge` run. Before, only
+  `--strict` or `--select positive-form` ran it. Its question is unchanged.
+  The triage question now also sends a paragraph on to the sentence rules
+  when a sentence in it makes its claim by saying what something is not.
+  A plain run on this README went from 126 requests to 135.
 - The judge now reads a list item that holds a sentence, and a blockquote
   that opens as the writer's own note (`> [!NOTE]`, `> **Warning:**` and
   the like). Before, every list item and blockquote was dropped, so a
