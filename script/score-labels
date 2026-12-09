@@ -53,6 +53,11 @@ rules = ids.map do |id|
     abort("unknown rule: #{id}")
 end
 
+# A labelled row is a paragraph with one labelled sentence; a heading rule is
+# asked about a heading and its section, which a row does not have.
+skipped, rules = rules.partition { |r| r.is_a?(Sloplint::Judge::Rule) && r.unit == :heading }
+skipped.each { |r| warn "skipping #{r.id}: a heading rule is asked about a heading and its section, and a labelled row has none" }
+
 backend = nil
 if rules.any? { |r| r.is_a?(Sloplint::Judge::Rule) }
   begin

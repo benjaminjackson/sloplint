@@ -157,6 +157,10 @@ end
 def run(opts)
   backend = Sloplint::Judge::Backend.load(*[opts[:backend]].compact)
   rules = Sloplint::Judge::RULES.select { |r| opts[:rules].include?(r.id) }
+  # A heading is asked about with its section, and the sampled paragraphs of
+  # the corpus have no headings, so a heading rule has nothing to be scored on.
+  skipped, rules = rules.partition { |r| r.unit == :heading }
+  skipped.each { |r| warn "skipping #{r.id}: a heading rule is asked about a heading and its section, which this corpus has none of" }
   scored = []
   flips = []
   opts[:registers].each do |reg|

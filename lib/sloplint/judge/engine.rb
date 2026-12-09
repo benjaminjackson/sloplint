@@ -16,13 +16,7 @@ module Sloplint
       MIN_SENTENCES = 3
       # The most characters of earlier text a sentence request carries. See
       # `earlier_texts` and docs/JUDGE.md "Earlier text".
-      EARLIER_CHARS = 1500
-      # A heading line: "#" to "######" and a space or the end of the line,
-      # or the "=" or "-" underline of a setext heading under a line of text.
-      # A list marker or a ">" may come before the "#", as CommonMark allows
-      # ("- # Setup", "> # Title"). \r? lets a CRLF file end the underline.
-      ATX_HEADING = /^ {0,3}(?:(?:[-*+]|\d+[.)])[ \t]+|>[ \t]?)*\#{1,6}(?:[ \t]|$)/
-      SETEXT_HEADING = /^[ \t]*\S[^\n]*\n {0,3}(?:=+|-{2,})[ \t]*\r?$/
+      EARLIER_CHARS = Split::EARLIER_CHARS
 
       # left_out: notes a default run dropped because the second ask did not
       # repeat them.
@@ -94,13 +88,17 @@ module Sloplint
       # that needs a Markdown reading (front matter, indented code, a lone
       # HTML or code-span line). Headings, quotes, and list items and table
       # cells that are labels drop either way; a list item, table cell or
-      # callout that holds a sentence gets the sentence rules. strict: run sentence rules on
+      # callout that holds a sentence gets the sentence rules, and every heading
+      # gets the heading rules, shown with the section under it. strict: run sentence rules on
       # every sentence and keep low notes; without strict, a note is kept
       # only when a second ask repeats it (see `keep_repeated`).
       def scan(text, rules: RULES, backend: Backend.load, markdown: false, path: "-",
                register: DEFAULT_REGISTER, strict: false,
                concurrency: ENV.fetch("SLOPLINT_JUDGE_CONCURRENCY", "8").to_i)
-        para_rules, sent_rules = rules.partition { |r| r.unit == :paragraph }
+        by_unit = rules.group_by(&:unit)
+        para_rules = by_unit.fetch(:paragraph, [])
+        sent_rules = by_unit.fetch(:sentence, [])
+        heading_rules = by_unit.fetch(:heading, [])
         paragraphs = Split.paragraphs(text, markdown:)
         line_starts = Sloplint::Engine.line_starts_for(text)
         usage = Hash.new(0)
@@ -170,6 +168,26 @@ module Sloplint
           left_out += keep_repeated(found, notes, questions, backend, usage, concurrency, strict)
         end
 
+        # Heading rules read each heading with the section under it, in one
+        # request per heading. A heading is no paragraph's triage business
+        # and has no triage of its own: every heading is asked, and --strict
+        # only decides whether a low-confidence answer is kept.
+        unless heading_rules.empty?
+          headings = Split.headings(text, markdown:)
+          questions = questions_for(heading_rules, register)
+          states = headings.map { |h| { "register" => register, "heading" => h.asked, "level" => h.level, "section" => h.section } }
+          answered = in_parallel(states, concurrency) { |state| backend.ask(state, questions) }
+          found = []
+          headings.zip(states, answered).each do |h, state, answers|
+            add_usage(usage, answers)
+            heading_rules.each do |rule|
+              note = note_for(rule, answer_for(answers, rule), h, text, path, line_starts, strict)
+              found << [state, rule, note] if note
+            end
+          end
+          left_out += keep_repeated(found, notes, questions, backend, usage, concurrency, strict)
+        end
+
         Result.new(notes: notes.sort_by { |n| [n.line, n.column] }, usage: usage, left_out: left_out)
       end
 
@@ -185,10 +203,7 @@ module Sloplint
       # grow with the square of the section. markdown: read headings from the
       # copy with code blanked, so a "#" comment in a fenced block is not one.
       def earlier_texts(paragraphs, text, markdown: false)
-        source = markdown ? Split.blank(text) : text
-        starts = source.to_enum(:scan, ATX_HEADING).map { Regexp.last_match.begin(0) } +
-                 source.to_enum(:scan, SETEXT_HEADING).map { Regexp.last_match.begin(0) }
-        starts.sort!
+        starts = Split.headings(text, markdown:).map(&:offset)
         section = paragraphs.map { |p| starts.count { |s| s < p.offset } }
         paragraphs.each_index.map do |i|
           # A list item, a table cell or a callout is an entry read on its

@@ -19,6 +19,33 @@ module Sloplint
     # of its own, and the judge asks its sentence questions about it but no
     # paragraph question, because a bullet is not a paragraph.
     Paragraph = Data.define(:offset, :length, :text, :asked, :sentences, :item)
+    # A heading, ATX ("## Setup") or setext (a title line over "====" or
+    # "----"). offset and length cover the heading line as the file has it,
+    # which is the title line for a setext heading, so a note lands on it and
+    # quotes it as text. asked is the title alone, without the "#" markers or
+    # a closing run of them, which is what the model is shown. level is 1 to
+    # 6. section is the text under the heading, as the file has it with lists
+    # and tables left in, up to the next heading of the same or a higher
+    # level, cut at EARLIER_CHARS and stripped. A section with no text of its
+    # own, or with only subheadings, is as it is: a heading is still a heading.
+    Heading = Data.define(:offset, :length, :text, :asked, :level, :section)
+
+    # The most characters of one section the judge carries in a request: the
+    # earlier text of a sentence and the section of a heading are cut at the
+    # same length, so neither request grows with the section.
+    EARLIER_CHARS = 1500
+
+    # A heading line: "#" to "######" and a space or the end of the line. A
+    # list marker or a ">" may come before the "#", as CommonMark allows ("-
+    # # Setup", "> # Title"). The captures are what comes before the "#", the
+    # run of "#" and the rest of the line.
+    ATX_HEADING = /^(?<lead> {0,3}(?:(?:[-*+]|\d+[.)])[ \t]+|>[ \t]?)*)(?<marks>\#{1,6})(?:[ \t]|$)(?<rest>[^\n]*)/
+    # The "=" or "-" underline of a setext heading under a line of text. \r?
+    # lets a CRLF file end the underline.
+    SETEXT_HEADING = /^(?<title>[ \t]*\S[^\n]*)\n {0,3}(?<mark>=+|-{2,})[ \t]*\r?$/
+    # A closing run of "#" on an ATX heading ("## Setup ##"), which is not
+    # part of the title.
+    ATX_CLOSE = /(?:\A|[ \t]+)\#+[ \t]*\z/
 
     # Furniture: a line that is not prose, whatever a regex would think.
     # Headings, list items, table rows, block quotes, horizontal rules,
@@ -165,6 +192,63 @@ module Sloplint
         end
       end
       out
+    end
+
+    # Every heading of the document, in order, each with the section under
+    # it. markdown: find headings on the copy with fenced code and comments
+    # blanked, so a "#" comment in a code block is not one, and leave out the
+    # lines of YAML front matter, where "title: x" over a closing "---" would
+    # read as a setext heading. The texts are cut from the original at the
+    # same offsets, so a heading is always a string that is in the file. A
+    # "#" with nothing after it is not a heading, and neither is "#tag".
+    # This is the one place that decides what a heading is: the judge reads
+    # its section limits for earlier text from the same list.
+    def headings(text, markdown: false)
+      source = markdown ? blank(text) : text
+      # Keyed by the start of the heading's line, so a line that both
+      # patterns match ("# Title" over a "---") is one heading, the ATX one.
+      found = {}
+      source.to_enum(:scan, ATX_HEADING).each do
+        match = Regexp.last_match
+        # The title is cut from the original: a code span in the blanked
+        # copy is a run of placeholders, and the model has to read it.
+        title = text[match.begin(:rest), match[:rest].length].sub(ATX_CLOSE, "").strip
+        next if title.empty?
+
+        found[match.begin(0)] = { level: match[:marks].length, title:, line_end: match.end(:rest), body_from: match.end(0) }
+      end
+      source.to_enum(:scan, SETEXT_HEADING).each do
+        match = Regexp.last_match
+        title = text[match.begin(:title), match[:title].length].strip
+        # A line of nothing but rule characters is not a title.
+        next if found.key?(match.begin(0)) || title.match?(/\A[-=*_ \t]+\z/)
+
+        found[match.begin(0)] = { level: match[:mark].start_with?("=") ? 1 : 2, title:, line_end: match.end(:title), body_from: match.end(0) }
+      end
+      front = markdown ? front_matter_length(source) : 0
+      starts = found.keys.sort.reject { |start| start < front }
+      # Walked from the last heading back, with the nearest later heading of
+      # each level, so a section ends at the next heading of its own level or
+      # a higher one without looking at the rest of the list.
+      nearest = Array.new(7, text.length)
+      starts.reverse.map do |start|
+        heading = found.fetch(start)
+        level = heading[:level]
+        stop = nearest[1..level].min
+        nearest[level] = start
+        section = text[heading[:body_from], [stop - heading[:body_from], EARLIER_CHARS].min].to_s.strip
+        line = text[start, heading[:line_end] - start]
+        shown = line.strip
+        Heading.new(offset: start + line.length - line.lstrip.length, length: shown.length, text: shown,
+                    asked: heading[:title], level:, section:)
+      end.reverse
+    end
+
+    # The number of characters the front matter takes at the head of the
+    # text, or zero when the text does not open with front matter.
+    def front_matter_length(source)
+      lines = source.each_line.to_a
+      lines.first(front_matter(lines)).sum(&:length)
     end
 
     # The next offset from an enumerator, or nil once it runs out.

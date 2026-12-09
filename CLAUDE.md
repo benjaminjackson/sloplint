@@ -6,12 +6,12 @@ the regex is wrong, not that the engine needs a feature.
 
 ## Docs mirror the catalog
 
-`README.md` quotes the catalog size and a per-category breakdown, and
-`docs/SPEC.md` lists every rule by id. Nothing regenerates either one, so
-adding or removing a rule stales both. `spec/rules_spec.rb` asserts both
-against `RULES` — the counts for the README, the ids for the SPEC — so update
-them in the same commit. The same goes for any other doc that restates what's
-in the catalog.
+`docs/SPEC.md` lists every rule by id, and nothing regenerates it, so adding
+or removing a rule stales it. `spec/rules_spec.rb` asserts every id in `RULES`
+appears in the SPEC, so update it in the same commit. The README does not
+quote rule counts, on purpose: a number restated in prose is a maintenance
+cost with no reader who needs it. Keep it that way. Any other doc that
+restates what's in the catalog by name still has to move with it.
 
 ## New rules ship narrowed
 

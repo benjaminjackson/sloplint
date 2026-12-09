@@ -71,25 +71,9 @@ RSpec.describe "Sloplint::RULES" do
     end
   end
 
-  # The README quotes the catalog size and a per-category breakdown. Nothing
-  # regenerates those, so they go stale the moment a rule is added.
-  describe "the README rule counts" do
-    readme = File.read(File.expand_path("../README.md", __dir__), encoding: "UTF-8")
-
-    it "quotes the catalog total" do
-      expect(readme).to match(/^#{Sloplint::RULES.size} rules across/)
-    end
-
-    Sloplint::RULES.group_by(&:category).each do |category, rules|
-      it "quotes the #{category} count" do
-        expect(readme).to include("**#{category}** (#{rules.size})")
-      end
-    end
-  end
-
   # docs/SPEC.md lists the catalog too, and had drifted ten rules behind the
   # code before anyone noticed. Nothing regenerates it either, so pin it the
-  # same way as the README: every id must be named somewhere in the doc.
+  # same way: every id must be named somewhere in the doc.
   describe "the SPEC rule catalog" do
     spec_doc = File.read(File.expand_path("../docs/SPEC.md", __dir__), encoding: "UTF-8")
 

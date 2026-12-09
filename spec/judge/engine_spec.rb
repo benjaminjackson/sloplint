@@ -614,4 +614,42 @@ RSpec.describe Sloplint::Judge::Engine do
     end.new
     expect { described_class.scan(text, rules: [para_rule], backend: failing) }.to raise_error(Sloplint::Judge::BackendError, "down")
   end
+
+  describe "heading rules" do
+    let(:heading_rules) { rules.select { |r| r.unit == :heading } }
+    let(:doc) { "# Title\n\n## Overview\n\nThe tool does one thing.\n\n## Setup\n\nRun it.\n" }
+
+    it "asks every heading once, with every heading question, and the heading, level and section as state" do
+      backend = FakeBackend.new { |_s, _n, q| level(q["criteria"].size - 1) }
+      described_class.scan(doc, rules: heading_rules, backend:, strict: true)
+      expect(backend.calls.size).to eq(3)
+      state, questions = backend.calls[1]
+      expect(state).to eq("register" => described_class::DEFAULT_REGISTER, "heading" => "Overview", "level" => 2, "section" => "The tool does one thing.")
+      expect(questions.keys).to match_array(heading_rules.map(&:id))
+    end
+
+    it "puts the note on the heading line and quotes the heading as written" do
+      flag_overview = FakeBackend.new { |s, _n, q| s["heading"] == "Overview" ? level(0, size: q["criteria"].size) : level(q["criteria"].size - 1) }
+      notes = described_class.scan(doc, rules: [heading_rules.first], backend: flag_overview, strict: true).notes
+      expect(notes.map { |n| [n.rule, n.line, n.column, n.excerpt, n.category] }).to eq([[heading_rules.first.id, 3, 1, "## Overview", "heading"]])
+    end
+
+    it "asks a second time on a default run, and leaves out a note the second answer does not repeat" do
+      asks = Hash.new(0)
+      flaky = FakeBackend.new do |s, _n, q|
+        asks[s["heading"]] += 1
+        asks[s["heading"]] == 1 && s["heading"] == "Setup" ? level(0, size: q["criteria"].size) : level(q["criteria"].size - 1)
+      end
+      result = described_class.scan(doc, rules: [heading_rules.first], backend: flaky)
+      expect(result.notes).to be_empty
+      expect(result.left_out).to eq(1)
+      expect(asks["Setup"]).to eq(2)
+    end
+
+    it "sends a heading to no sentence or paragraph rule, and asks no heading question without a heading rule" do
+      backend = FakeBackend.new
+      described_class.scan("# Title\n\nOne fact here. Two facts here. Three facts here.\n", rules: [para_rule, sent_rule], backend:, strict: true)
+      expect(backend.calls.map { |s, _| s.keys }.flatten).not_to include("heading")
+    end
+  end
 end

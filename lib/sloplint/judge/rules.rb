@@ -4,7 +4,8 @@ module Sloplint
   module Judge
     # A rule is data. See docs/JUDGE.md "Rule model".
     #
-    # unit: :paragraph or :sentence, what the question is about.
+    # unit: :paragraph, :sentence or :heading, what the question is about. A
+    #   heading is asked about with the section under it.
     # severity: what the construct costs the prose -- "error", "warning", "info".
     # confidence: a ceiling on the note's confidence, and how likely a flag is a
     #   false positive, as in sloplint. A "low" rule stays out of the default run.
@@ -616,6 +617,157 @@ module Sloplint
           "We train the model on half of the labelled scans. It matches the fully supervised baseline on both test sets while using a tenth of the annotation time."
         ],
         rationale: "A sentence can make its claim by mirroring opposites against each other, posing a riddle with a repeated noun, holding an answer back until a run of specifics resolves into it, coining a figure, or drawing a maxim that restates what the paragraph already showed. mirrored-opposites and the-x-is-not-the-x in the regex catalog each catch one syntactic shape of this; this rule reads the sentence's role in the paragraph instead, so a form neither regex expects is still caught. It only says a device is present, not whether the device earns its place: a figure that explains how something works or a real tradeoff dressed as a mirror is still flagged, and it is for the reader to decide whether cutting it loses anything. A sentence reporting an event or a result, or a quotation reporting what someone said, is a fact even when it contrasts two sides: news and abstracts report contests and comparisons, and a quoted speaker's device is part of the story."
+      ),
+      # ── heading ─────────────────────────────────────────────────────────────
+      # The heading rules read a heading with the section under it. Fixtures are
+      # a heading line and its section, as a document holds them.
+      Rule.new(
+        id: "reading-guide-heading", category: "heading", unit: :heading, severity: "info", confidence: "medium",
+        question: {
+          "type" => "score",
+          "instructions" => "Judge the heading's own words, for %{register}: do they rank the section, or tell the reader how or in what order to read this document, instead of naming what the section holds? A heading whose topic is reading, order, priority or starting, as a feature of the thing documented, names its section. Read the section only to check that a heading promising a walk-through delivers one.",
+          "criteria" => [
+            { "what" => "The heading ranks the section, or tells the reader how to read it or in what order, or promises a walk-through, and names nothing the section holds. A heading that promises a walk-through over a section that is not one also counts.",
+              "examples" => ["The one setting to change first", "The runbook, section by section", "The only check that matters"] },
+            { "what" => "The heading names what the section holds, or what the reader will find or do in it. A name (a project, a version, a value, an option), a task, or a topic that is itself about reading, order or starting (how a library reads rows, the order settings load in) is on this side.",
+              "examples" => ["Which settings the migration changes", "What to review in the draft", "Steps to restore a backup", "Row-wise reading", "Load order", "v2.4.1", "Start"] }
+          ]
+        },
+        flag: { level: 0 }, excerpt: :all,
+        message: "Heading tells the reader how to read the section instead of naming what is in it.",
+        suggestion: "Name the thing the section holds: the setting, the check, the question.",
+        examples_bad: [
+          "## The one setting to change first\n\nThe worker pool has four settings. Set `pool_size` to 8 before anything else, then restart the workers.",
+          "## The runbook, section by section\n\n- Restart the worker.\n- Clear the dead-letter queue.\n- Check the dashboard for stuck jobs.\n\n- Page the on-call engineer if the queue stays above 500.",
+          "## The only check that matters\n\nBefore a release, confirm that the migration ran on staging. The other checks in the list are advisory."
+        ],
+        examples_ok: [
+          "## Which settings the migration changes\n\nThe migration changes three settings: `pool_size`, `timeout` and `retry_limit`. All three have new defaults.",
+          "## What to review in the draft\n\nReview the indemnity clause in section 4 and the payment schedule in section 6. The rest is unchanged from the last version.",
+          "## Steps to restore a backup\n\nStop the service. Copy the latest snapshot into `/var/lib/app`. Start the service and watch the log for the line `restore complete`.",
+          # A topic about reading or order, as a feature of the thing documented.
+          "### Row-wise reading\n\nCall `each_row` to read one row at a time. Use it when you need every column of a few rows.",
+          "### Load order\n\nSettings load in this order, highest first:\n\n1. Command-line flags.\n2. Environment variables.\n3. The config file.",
+          # A name: a version entry, a project title.
+          "### v2.4.1\n\n- Fix a crash when the log file is missing.\n- Accept a trailing slash in the base URL.",
+          "# Acme\n\nAcme parses CSV files into typed rows. It needs Ruby 3.2 or later."
+        ],
+        rationale: "A heading that ranks its section or tells the reader how to read it spends its words on the reader's route through the page and leaves the section unnamed. The same wording over a section that is no walk-through promises what the page does not deliver."
+      ),
+      Rule.new(
+        id: "reframe-heading", category: "heading", unit: :heading, severity: "info", confidence: "medium",
+        question: {
+          "type" => "score",
+          "instructions" => "Judge the heading's own words only, for %{register}: are they built on rejecting one idea to put another in its place? A contrast, a denial or a criticism in the section does not make the heading a reframe.",
+          "criteria" => [
+            { "what" => "The heading is built on what its subject is not: it denies one thing to name another, or moves from a worse state to a better one in a slogan.",
+              "examples" => ["Not a tool. A system.", "Beyond uptime", "From chaos to clarity"] },
+            { "what" => "The heading names its subject directly, whatever the section goes on to deny or contrast. A plain factual contrast between two things the section compares is fine, and so is an instruction that names the option to use and the one to avoid.",
+              "examples" => ["Differences between the v1 and v2 APIs", "Migrating from v1 to v2", "Postgres or MySQL for the job queue", "Use `fetch`, not `[]`", "Versioning"] }
+          ]
+        },
+        flag: { level: 0 }, excerpt: :all,
+        message: "Heading rejects one idea to put another in its place.",
+        suggestion: "Name what the section is about, and leave out what it is not.",
+        examples_bad: [
+          "## Not a cache. A contract.\n\nThe service stores each response for 30 seconds. Clients may rely on that window when they retry.",
+          "## Beyond uptime\n\nThe dashboard tracks error rate, queue depth and p99 latency next to availability. Each has its own alert.",
+          "## From noise to signal\n\nThe alert rules drop duplicate pages within five minutes. Only the first page for a host reaches the on-call phone."
+        ],
+        examples_ok: [
+          "## Differences between the v1 and v2 APIs\n\nv2 returns timestamps in UTC where v1 used the server's local time. v2 also removes the `limit` parameter.",
+          "## Migrating from v1 to v2\n\nRun `app migrate --to 2` on each host. The command rewrites the config file and keeps a copy of the old one.",
+          "## Postgres or MySQL for the job queue\n\nWe chose Postgres because the queue table needs `SKIP LOCKED`. MySQL 8 has it too, but our hosting plan runs 5.7.",
+          # An instruction naming the option to use and the one to avoid.
+          "## Use `fetch`, not `[]`\n\n`fetch` raises when the key is missing, so a typo fails at once. `[]` returns nil and the error shows up later.",
+          # The section denies something; the heading only names the topic.
+          "## Versioning\n\nThis gem does not follow semantic versioning. The first three numbers match the protocol version it implements."
+        ],
+        rationale: "A heading that denies one idea to put another in its place is a slogan: its subject is named by what it is not, and the reader has to read the section to learn what it is."
+      ),
+      Rule.new(
+        id: "verdict-heading", category: "heading", unit: :heading, severity: "info", confidence: "medium",
+        question: {
+          "type" => "score",
+          "instructions" => "Does the heading have a label followed by a finding that belongs in the prose, for %{register}? A heading with no colon or dash and no label before a gloss has none. Read the heading with the section under it.",
+          "criteria" => [
+            { "what" => "A label, then a colon or a dash, then a finding or a judgment. The label alone would still name the section, and what follows only says what the writer concluded.",
+              "examples" => ["Cache hit rate: where the gains stop", "Retry policy - why it matters", "Logging: the part everyone gets wrong"] },
+            { "what" => "The heading is one phrase or question with no label and gloss, or the text after the label says what part of the subject the section covers, such as a platform, a version, a case or a step.",
+              "examples" => ["Which facts decide whether we are a reseller", "Cache hit rate: Linux only", "Install: macOS", "Step 2: configure the proxy"] }
+          ]
+        },
+        flag: { level: 0 }, excerpt: :all,
+        message: "Heading puts a finding after its label.",
+        suggestion: "Keep the label as the heading, and say the finding in the first sentence of the section.",
+        examples_bad: [
+          "## Cache hit rate: where the gains stop\n\nThe hit rate climbs to 91 percent at a 30 second window. Past 60 seconds it stays flat.",
+          "## Retry policy: the part that bites later\n\nRequests retry three times with a one second pause. A fourth failure goes to the dead-letter queue.",
+          "## Error budget - why it matters\n\nThe checkout service has a budget of 43 minutes of downtime a month. March used 38 of them."
+        ],
+        examples_ok: [
+          "## Cache hit rate: Linux only\n\nThe hit rate counter reads the kernel's page cache statistics. macOS and Windows hosts report nothing.",
+          "## Install: macOS\n\nRun `brew install sloplint`. The formula pulls in Ruby 3.3 if it is not there.",
+          "## Step 2: configure the proxy\n\nSet `HTTPS_PROXY` in the service's environment file. Restart the service afterwards.",
+          "## Which facts decide the cache policy\n\nTwo facts decide it: whether the response carries a user id, and whether the origin sends `max-age`."
+        ],
+        rationale: "A heading that follows its label with a finding hands the reader a conclusion before the evidence and takes the first sentence's job. The label would have named the section on its own."
+      ),
+      Rule.new(
+        id: "generic-heading", category: "heading", unit: :heading, severity: "info", confidence: "medium",
+        question: {
+          "type" => "score",
+          "instructions" => "Could the heading sit over a section of any document, for %{register}? Read the heading with the section under it.",
+          "criteria" => [
+            { "what" => "The heading is a filler label that fits any document: it says there is more, an overview, some considerations or a conclusion, and names nothing this section is about.",
+              "examples" => ["Overview", "More information", "Key considerations", "Final thoughts"] },
+            { "what" => "The heading names what this section is about, or it is a standard slot a reader looks for by name in a document of this kind. A short heading that is the name of a value, type or option in a reference list names its section.",
+              "examples" => ["Installation", "License", "Retry limits", "Known issues", "Boolean", "NONE"] }
+          ]
+        },
+        flag: { level: 0 }, excerpt: :all,
+        message: "Heading could sit over a section of any document.",
+        suggestion: "Name what this section is about.",
+        examples_bad: [
+          "## Key considerations\n\nThe export runs nightly at 02:00. It writes to the `reports` bucket and keeps 30 days of files.",
+          "## More information\n\nThe retry limit is three. The timeout is 20 seconds. Both are set in `config.yml`.",
+          "## Final thoughts\n\nThe migration is done. The old host stays up until Friday, and then it is turned off."
+        ],
+        examples_ok: [
+          "## Installation\n\nRun `gem install sloplint`. The gem needs Ruby 3.1 or later.",
+          "## License\n\nMIT. See the LICENSE file for the full text.",
+          "## Retry limits\n\nThe client retries three times. Each retry waits twice as long as the one before.",
+          # The name of a type in a reference list.
+          "### Boolean\n\nA boolean field accepts `true` or `false`. Any other value fails validation."
+        ],
+        rationale: "A heading that would fit over a section of any document tells a reader scanning the headings nothing about this one. Standard slots such as an installation or licence section are looked for by name, and are fine."
+      ),
+      Rule.new(
+        id: "pitch-heading", category: "heading", unit: :heading, severity: "info", confidence: "medium",
+        question: {
+          "type" => "score",
+          "instructions" => "Is the heading written to hook or sell the reader, like a lazy sales rep's cold email subject line, for %{register}? Read the heading with the section under it.",
+          "criteria" => [
+            { "what" => "The heading is written to hook or sell rather than to name the section: hype, a curiosity gap, false urgency, a promised benefit with no content in it, or a sales verb.",
+              "examples" => ["Unlock faster reviews", "Why this changes everything", "The secret to painless migrations", "Quick wins you can't ignore", "Here's the thing"] },
+            { "what" => "The heading names the section, or states a plain benefit as a fact.",
+              "examples" => ["Builds take 40 seconds", "How the cache is invalidated", "Faster reviews with the diff view"] }
+          ]
+        },
+        flag: { level: 0 }, excerpt: :all,
+        message: "Heading is written to hook or sell.",
+        suggestion: "Say what the section holds, in the words the section uses.",
+        examples_bad: [
+          "## Unlock faster deploys\n\nThe pipeline caches the build image between runs. A deploy that took nine minutes now takes three.",
+          "## Why this changes everything\n\nThe scheduler now reads job priorities from the database. Operators change a priority without a restart.",
+          "## The secret to painless rollbacks\n\nEvery release keeps the previous image tagged `previous`. Rolling back is one command."
+        ],
+        examples_ok: [
+          "## Builds take 40 seconds\n\nA cold build on the CI runners takes 40 seconds. A warm one takes 12.",
+          "## How the cache is invalidated\n\nThe cache drops an entry when its source file changes. A full flush happens on every deploy.",
+          "## Faster deploys with the build cache\n\nThe pipeline caches the build image between runs. A deploy that took nine minutes now takes three."
+        ],
+        rationale: "A heading written to hook or sell the reader reads as a subject line from someone who wants the click: it promises a benefit or a secret and leaves the section unnamed. A plain benefit stated as a fact is a statement the section can back."
       )
     ].freeze
 

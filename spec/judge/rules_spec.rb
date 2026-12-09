@@ -13,8 +13,8 @@ RSpec.describe "Sloplint::Judge::RULES" do
     expect(rules.map(&:category).uniq & taken).to be_empty
   end
 
-  # docs/JUDGE.md lists every rule and the README quotes the counts. Nothing
-  # regenerates either, so both are asserted against the catalog.
+  # docs/JUDGE.md lists every rule. Nothing regenerates it, so it is asserted
+  # against the catalog.
   it "lists every rule in docs/JUDGE.md" do
     doc = File.read(File.expand_path("../../docs/JUDGE.md", __dir__), encoding: "UTF-8")
     rules.each { |r| expect(doc).to include("**#{r.id}**"), "#{r.id} missing from docs/JUDGE.md" }
@@ -26,26 +26,10 @@ RSpec.describe "Sloplint::Judge::RULES" do
     expect(doc).to include("#{low[0..-2].join(", ")} and #{low[-1]} sit there.")
   end
 
-  describe "the README rule counts" do
-    readme = File.read(File.expand_path("../../README.md", __dir__), encoding: "UTF-8")
-
-    it "quotes the catalog total" do
-      words = %w[Zero One Two Three Four Five Six Seven Eight Nine Ten Eleven Twelve Thirteen Fourteen Fifteen Sixteen Seventeen Eighteen Nineteen Twenty Twenty-one Twenty-two]
-      # fetch, not []: past the end of the list this must fail, not match " rules in two categories." against any count.
-      expect(readme).to include("#{words.fetch(Sloplint::Judge::RULES.size)} rules in two categories.")
-    end
-
-    Sloplint::Judge::RULES.group_by(&:category).each do |category, rules|
-      it "quotes the #{category} count" do
-        expect(readme).to include("**#{category}** (#{rules.size})")
-      end
-    end
-  end
-
   Sloplint::Judge::RULES.each do |rule|
     describe rule.id do
       it "is well formed" do
-        expect(%i[paragraph sentence]).to include(rule.unit)
+        expect(%i[paragraph sentence heading]).to include(rule.unit)
         expect(%w[error warning info]).to include(rule.severity)
         expect(%w[high medium low]).to include(rule.confidence)
         expect(rule.question["type"]).to eq("score")
@@ -55,6 +39,19 @@ RSpec.describe "Sloplint::Judge::RULES" do
         expect(rule.examples_bad).not_to be_empty
         expect(rule.examples_ok).not_to be_empty
         expect(rule.rationale).to be_a(String)
+      end
+
+      # A heading rule is asked about a heading with its section, so each
+      # fixture has to be one heading and some text under it.
+      if rule.unit == :heading
+        it "has fixtures that are one heading with a section under it" do
+          (rule.examples_bad + rule.examples_ok).each do |ex|
+            headings = Sloplint::Split.headings(ex)
+            expect(headings.size).to eq(1), ex
+            expect(headings.first.section).not_to be_empty, ex
+            expect(headings.first.offset).to eq(0), ex
+          end
+        end
       end
 
       it "interpolates without error" do

@@ -190,13 +190,13 @@ RSpec.describe "the --judge flag and the sloplint-judge executable" do
   it "exits 2 when no prose reached the judge" do
     backend = FakeBackend.new
     allow(Sloplint::Judge::Backend).to receive(:load).and_return(backend)
-    furniture = "# A heading\n\n- A bullet\n- Another bullet\n\n| a | b |\n| - | - |\n\n```\ncode()\n```\n"
+    furniture = "- A bullet\n- Another bullet\n\n| a | b |\n| - | - |\n\n```\ncode()\n```\n"
     code, out, err = run(Sloplint::Judge::CLI, ["check", "--markdown", "-"], stdin_text: furniture)
     expect(code).to eq(2)
     expect(out).to eq("")
     expect(err).to include("nothing examined in stdin").and include("Markdown furniture")
     expect(backend.calls).to be_empty
-    # The heading, bullets and table drop without --markdown too, because
+    # The bullets and table drop without --markdown too, because
     # furniture is dropped on line shape alone. What --markdown still adds is
     # blanking the fenced code, so without it "code()" is left as text and
     # reaches the judge.
@@ -207,17 +207,23 @@ RSpec.describe "the --judge flag and the sloplint-judge executable" do
 
   # A field run's false positives were almost all headings and a quoted
   # email template's placeholder line, sent to the model as if they were
-  # sentences. Furniture drops without --markdown now, so neither reaches
-  # the backend and neither gets a note.
-  it "makes no note and no backend call on headings and a blockquoted template, without --markdown" do
+  # sentences. Furniture drops without --markdown, so the template never
+  # reaches the backend. A heading is not sent as a sentence either: only the
+  # heading rules see it, with its section, and the sentence rules do not.
+  it "makes no note and no backend call on a blockquoted template, without --markdown" do
     backend = FakeBackend.new
     allow(Sloplint::Judge::Backend).to receive(:load).and_return(backend)
-    furniture = "# Rollout plan\n\n## How the rollout works\n\n> Hi [name], your account is ready.\n"
-    code, out, err = run(Sloplint::Judge::CLI, ["check", "--strict", "-"], stdin_text: furniture)
+    template = "> Hi [name], your account is ready.\n"
+    code, out, err = run(Sloplint::Judge::CLI, ["check", "--strict", "-"], stdin_text: template)
     expect(code).to eq(2)
     expect(out).to eq("")
     expect(err).to include("nothing examined in stdin")
     expect(backend.calls).to be_empty
+
+    document = "# Rollout plan\n\n## How the rollout works\n\n> Hi [name], your account is ready.\n"
+    run(Sloplint::Judge::CLI, ["check", "--strict", "-"], stdin_text: document)
+    expect(backend.calls.map { |state, _| state["heading"] }).to eq(["Rollout plan", "How the rollout works"])
+    expect(backend.calls.reject { |state, _| state.key?("heading") }).to be_empty
   end
 
   # JSON always carried a note's confidence; the full format hid it, so a

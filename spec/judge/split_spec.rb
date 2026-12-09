@@ -400,4 +400,66 @@ RSpec.describe Sloplint::Split do
     expect(described_class.paragraphs(text).map(&:text))
       .to eq(["A paragraph here. Second one.", "Another paragraph. Second one."])
   end
+
+  describe ".headings" do
+    it "reads ATX headings with their level, text as written and the section under each" do
+      text = "# Title\n\nIntro line.\n\n## Part one ##\n\nBody one.\n\n- item a\n- item b\n\n## Part two\n\nBody two.\n"
+      found = described_class.headings(text)
+      expect(found.map(&:level)).to eq([1, 2, 2])
+      expect(found.map(&:asked)).to eq(["Title", "Part one", "Part two"])
+      expect(found.map(&:text)).to eq(["# Title", "## Part one ##", "## Part two"])
+      expect(found.map { |h| text[h.offset, h.length] }).to eq(found.map(&:text))
+      # A subheading is inside the section of the heading above it, and the
+      # next heading of the same level ends a section.
+      expect(found[0].section).to start_with("Intro line.").and include("Body two.")
+      expect(found[1].section).to eq("Body one.\n\n- item a\n- item b")
+      expect(found[2].section).to eq("Body two.")
+    end
+
+    it "reads a setext title as one heading and points at the title line" do
+      text = "Intro.\n\nSetup guide\n-----------\n\nRun it.\n\nTitle\n=====\n\nMore.\n"
+      found = described_class.headings(text)
+      expect(found.map { |h| [h.asked, h.level] }).to eq([["Setup guide", 2], ["Title", 1]])
+      expect(found.first.text).to eq("Setup guide")
+      expect(text[found.first.offset, found.first.length]).to eq("Setup guide")
+      expect(found.first.section).to eq("Run it.")
+      expect(found.last.section).to eq("More.")
+    end
+
+    it "reads a setext title in a CRLF file" do
+      found = described_class.headings("Title\r\n=====\r\n\r\nBody.\r\n")
+      expect(found.map(&:asked)).to eq(["Title"])
+      expect(found.first.section).to eq("Body.")
+    end
+
+    it "does not read a bare # or a #tag as a heading" do
+      expect(described_class.headings("#\n\n#tag is a tag.\n\n## \n\n####### seven\n")).to be_empty
+    end
+
+    it "does not read a # in fenced code as a heading under markdown, and does without it" do
+      text = "Intro.\n\n```\n# not a heading\n```\n\n# Real\n\nBody.\n"
+      expect(described_class.headings(text, markdown: true).map(&:asked)).to eq(["Real"])
+      expect(described_class.headings(text).map(&:asked)).to eq(["not a heading", "Real"])
+    end
+
+    it "does not read front matter as a setext heading under markdown" do
+      text = "---\ntitle: x\n---\n\n# Real\n\nBody.\n"
+      expect(described_class.headings(text, markdown: true).map(&:asked)).to eq(["Real"])
+    end
+
+    it "gives a heading with no text under it an empty section, and keeps its subheadings in the section above" do
+      found = described_class.headings("# Top\n\n## Sub\n\n## Other\n")
+      expect(found.map(&:section)).to eq(["## Sub\n\n## Other", "", ""])
+    end
+
+    it "cuts a long section at EARLIER_CHARS" do
+      found = described_class.headings("# Top\n\n#{"word " * 1000}\n")
+      expect(found.first.section.length).to be <= described_class::EARLIER_CHARS
+    end
+
+    it "keeps a code span in the heading text as written" do
+      found = described_class.headings("## Using `foo`\n\nBody.\n", markdown: true)
+      expect(found.first.asked).to eq("Using `foo`")
+    end
+  end
 end
