@@ -267,6 +267,8 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   demonstrating, emphasizing, echoing and affirming. They were out because
   people write them too; read in the engineering register, 4 of their 5
   hits were fair.
+- `genuinely` stays off by default, for a new reason: it made no hits in
+  407,875 words of the engineering register, too few to decide.
 - `rule-of-three` now runs by default, at `medium` confidence and `info`
   severity. Its note is a prompt, not a verdict: the reader keeps a triplet
   that names three real things and rewrites one whose third item is there

@@ -2462,11 +2462,12 @@ module Sloplint
       category: "self-rating",
       severity: "info",
       confidence: "low",
-      # Off by default. There is no narrowing here: the word is ordinary
-      # English at every frequency we measured, and the difference between
+      # Off by default. There is no narrowing here: the difference between
       # the tell and the real use is whether a contrast exists in the
-      # surrounding argument, which no regex can see. Selectable when a
-      # writer wants every occurrence listed back to them.
+      # surrounding argument, which no regex can see. Read in the
+      # engineering register it made no hits at all, too few to decide
+      # whether it belongs in the default run, so it stays out. Selectable
+      # when a writer wants every occurrence listed back to them.
       pattern: /\bgenuinely\b/i,
       message: '"Genuinely" asserts sincerity instead of earning it (heuristic; high false-positive).',
       suggestion: "Cut the adverb. If the sentence needs it, the claim is doing the work.",
