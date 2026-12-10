@@ -83,6 +83,15 @@ narrowing that clears RAID still needs a read against the engineering register.
 Its model side is 2023 text (gpt4, llama-chat, mistral-chat), so RAID is the
 floor for false positives and no evidence about what current models write.
 
+That read is `.corpus/eng`, the corpus for the fair-hit gate. Four registers of
+about 100k words each — READMEs, design docs, reference docs, incident reports —
+all written before 2023, code removed. `script/probe-eng fetch` builds it from
+pinned sources, and `script/probe-eng RULE` prints hits per thousand words per
+register, then every hit with its file, line and passage. Reuse it rather than
+building another. A judge rule reads a fixed 25,000-word sample per register,
+makes paid calls, and prints what they cost. RAID stays the floor for rates;
+the engineering corpus is where hits get read.
+
 None of the reading is committed — see "Provenance" in `docs/SPEC.md`. What the
 commit message carries is the numbers and the register: how much was read, what
 kind of writing it was, how many hits, and how many survived reading them.

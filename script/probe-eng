@@ -1,0 +1,877 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+
+# Probe rules against the engineering corpus: the register an agent runs sloplint on, and the corpus for reading hits.
+# Four registers of about 100k prose words each, all written on or before 2022-12-31, code removed:
+#   readmes    READMEs of top-starred repos across ten language groups
+#   design     Rust RFCs, Python PEPs, Kubernetes KEPs, Go proposals
+#   reference  MDN web docs and Django docs
+#   incidents  public postmortems, from the Wayback Machine snapshot nearest 2023-01-01
+#
+#   script/probe-eng fetch [ROOT]      build ROOT/.corpus/eng (ROOT defaults to this repo); needs git, curl, network
+#   script/probe-eng RULE [RULE...]    per register: words, hits, hits per 1k words; then every hit with file:line and passage
+#
+# A judge rule (one of Sloplint::Judge::RULES) reads a fixed 25,000-word sample per register, makes paid calls,
+# and prints the cost. RAID (script/probe-raid) stays the floor for rates; this corpus is for reading hits.
+#
+# Nothing under .corpus/ is committed. See "Provenance" in docs/SPEC.md.
+require "fileutils"
+require "cgi"
+require "open3"
+require "tmpdir"
+require_relative "../lib/sloplint"
+
+module ProbeEng
+  module_function
+
+  DIR = File.expand_path("../.corpus/eng", __dir__)
+  REGISTERS = %w[readmes design reference incidents].freeze
+  SEED = 20_221_231
+  CUTOFF = "2022-12-31"
+  JUDGE_SAMPLE_WORDS = 25_000
+  SRC_CACHE = File.join(Dir.tmpdir, "sloplint-eng-src")
+
+  PINS = {
+    "rust-lang/rfcs" => "873890e3523a952be84c53d551181ea25a2748c1",
+    "python/peps" => "e3010cb7d2c4a1aaf285170e49227859386a3316",
+    "kubernetes/enhancements" => "493993df98fb6429f2152028f1ec4c55ad3c9f3d",
+    "golang/proposal" => "caeb2a69bc69c5c00e74fd398d29ecf8a80ba41a",
+    "mdn/content" => "0f668c21e17896fe1f4ed4363a5f9606df36d46f",
+    "django/django" => "c179ad9fe7e82dcb80261aa016f2fe18c8fcc181",
+  }.freeze
+
+  # ---------------------------------------------------------------------------
+  # Probing
+  # ---------------------------------------------------------------------------
+
+  # Scans the corpus with the rules named in ids and prints the per-register table, then every hit.
+  # Regex rules read the whole corpus; judge rules read judge_sample. backend is for specs; nil loads the default.
+  def probe(ids, corpus: DIR, out: $stdout, err: $stderr, backend: nil)
+    regex_rules = Sloplint::RULES.select { |rule| ids.include?(rule.id) }
+    judge_rules = []
+    unless (ids - regex_rules.map(&:id)).empty?
+      require_relative "../lib/sloplint/judge"
+      judge_rules = Sloplint::Judge::RULES.select { |rule| ids.include?(rule.id) }
+    end
+    unknown = ids - regex_rules.map(&:id) - judge_rules.map(&:id)
+    raise ArgumentError, "unknown rule: #{unknown.join(', ')}" unless unknown.empty?
+    raise ArgumentError, "usage: script/probe-eng RULE [RULE...]" if ids.empty?
+    raise ArgumentError, "no corpus at #{corpus}; run script/probe-eng fetch" unless REGISTERS.all? { |r| Dir.exist?(File.join(corpus, r)) }
+
+    unless regex_rules.empty?
+      sources = REGISTERS.to_h { |register| [register, whole_register(corpus, register)] }
+      found = sources.transform_values do |list|
+        list.flat_map { |label, text| Sloplint::Engine.scan(text, rules: regex_rules, path: label) }
+      end
+      report(regex_rules, "whole corpus", sources, found, corpus, out)
+    end
+    return if judge_rules.empty?
+
+    err.puts("script/probe-eng: #{judge_rules.map(&:id).join(', ')} is a judge rule: this run makes paid calls to the " \
+             "judge backend over a #{JUDGE_SAMPLE_WORDS}-word sample per register.")
+    backend ||= Sloplint::Judge::Backend.load
+    sources = REGISTERS.to_h { |register| [register, judge_sample(corpus, register)] }
+    found = sources.to_h do |register, list|
+      result = Sloplint::Judge::Engine.scan_sources(list, name: "judge cost, #{register}:", err: out, rules: judge_rules, backend:)
+      [register, result.notes]
+    end
+    report(judge_rules, "#{JUDGE_SAMPLE_WORDS}-word sample per register, seed #{SEED}", sources, found, corpus, out)
+  end
+
+  # Every document of one register as [label, text], label being register/file.
+  def whole_register(corpus, register)
+    Dir[File.join(corpus, register, "*.md")].sort.map { |file| ["#{register}/#{File.basename(file)}", File.read(file)] }
+  end
+
+  # The fixed judge sample of one register as [label, text]: documents in seeded random order, whole while they fit
+  # in JUDGE_SAMPLE_WORDS, then the first that does not fit cut at the last paragraph break that does. Each text is
+  # a prefix of its file, so a note's line number is the file's.
+  def judge_sample(corpus, register)
+    budget = JUDGE_SAMPLE_WORDS
+    sample = []
+    whole_register(corpus, register).shuffle(random: Random.new(SEED)).each do |label, text|
+      words = text.split.size
+      if words <= budget
+        sample << [label, text]
+        budget -= words
+        next
+      end
+      # split with a lookbehind keeps each "\n\n" on the paragraph before it, so joining the pieces gives the text back.
+      prefix = +""
+      text.split(/(?<=\n\n)/).each do |paragraph|
+        break if prefix.split.size + paragraph.split.size > budget
+
+        prefix << paragraph
+      end
+      sample << [label, prefix] unless prefix.strip.empty?
+      break
+    end
+    sample
+  end
+
+  # Prints the table (words, hits, hits per 1k words per register), then every hit with file:line and its passage.
+  def report(rules, scope, sources, found, corpus, out)
+    out.puts("#{rules.map(&:id).join(', ')} on .corpus/eng (#{scope})")
+    out.puts(format("%-10s %8s %6s %8s", "register", "words", "hits", "per 1k"))
+    REGISTERS.each do |register|
+      words = sources[register].sum { |_label, text| text.split.size }
+      hits = found[register].size
+      out.puts(format("%-10s %8d %6d %8.2f", register, words, hits, words.zero? ? 0 : 1000.0 * hits / words))
+    end
+    file_lines = Hash.new { |cache, path| cache[path] = File.readlines(File.join(corpus, path)) }
+    REGISTERS.each do |register|
+      next if found[register].empty?
+
+      out.puts("\n## #{register}: #{found[register].size} hits")
+      found[register].each do |note|
+        out.puts("  #{note.path}:#{note.line} [#{note.rule}] #{passage(file_lines[note.path], note.line)}")
+      end
+    end
+    out.puts
+  end
+
+  # The source line of a hit and its neighbours, squeezed to one paragraph of plain text.
+  def passage(lines, line_number)
+    index = line_number - 1
+    lines[[index - 1, 0].max..index + 1].join(" ").gsub(/\s+/, " ").strip[0, 700]
+  end
+
+  # ---------------------------------------------------------------------------
+  # Fetch: rebuilds .corpus/eng from pinned sources, the same files every run.
+  #   - git sources are pinned to the last commit on or before 2022-12-31 (PINS) and sampled with SEED;
+  #   - README sources are a fixed list of repos, each pinned to a SHA;
+  #   - incident reports are a fixed URL list, fetched from the Wayback Machine snapshot nearest 2023-01-01,
+  #     so later edits to a live page do not change the corpus.
+  # Downloads are cached under SRC_CACHE, so a second fetch reads no network.
+  # ---------------------------------------------------------------------------
+
+  # Cleaning: turn Markdown / reStructuredText / KumaScript into prose only.
+
+  # True when a line reads as code rather than prose.
+  def code_line?(line)
+    text = line.strip
+    return false if text.empty?
+    return false if text.start_with?("#") && text =~ /\A#+ \S/ # Markdown heading
+    return true if text =~ /\A(\$ |>>> |\.\.\. |% |import |from \S+ import |def |class \w+[(:]|function\s*\w*\(|var |const |let |#include|public |private |fn |func |package |use |return |if \(|for \(|\}|\{|\/\/|\/\*|\*\/|<\?php)/
+    return true if text =~ /[;{]\s*\z/
+    symbols = text.count("{}();=<>[]$\\|&_*")
+    letters = text.count("a-zA-Z")
+    return true if letters < 3
+    return true if text.length > 12 && symbols.to_f / text.length > 0.14
+    # Mostly one long token with no spaces (paths, identifiers, command lines).
+    words = text.split
+    list_item = text =~ /\A([-*+]|\d+\.)\s/
+    return true if !list_item && words.length <= 2 && text.length > 25 && text !~ /[.:!?]\z/
+    false
+  end
+
+  # True when a line is only furniture with no prose: a URL, badge, image,
+  # link-reference definition, rule, or a table row.
+  def furniture_line?(line)
+    text = line.strip
+    return false if text.empty?
+    return true if text =~ %r{\A<?https?://\S+>?\z}
+    return true if text =~ /\A\[[^\]]+\]:\s*\S+/                       # link reference definition
+    return true if text =~ /\A[*_\-=~^+#`'".:]{3,}\z/                  # rules, RST underlines
+    return true if text.start_with?("|") || text.start_with?("+-") || text.start_with?("+=")
+    return true if text.count("|") >= 2 && text =~ /\S\s*\|\s*\S/      # table rows
+    false
+  end
+
+  # Rewrites Markdown inline syntax to its visible text.
+  def strip_inline_markdown(text)
+    text = text.gsub(/!\[[^\]]*\]\([^)]*\)/, "")                      # images
+    text = text.gsub(/\[!\[[^\]]*\]\([^)]*\)\]\([^)]*\)/, "")          # badge links
+    text = text.gsub(/\[([^\]]+)\]\([^)]*\)/, '\1')                     # [text](url)
+    text = text.gsub(/\[([^\]]+)\]\[[^\]]*\]/, '\1')                    # [text][ref]
+    text = text.gsub(%r{<https?://[^>]+>}, "")                           # autolinks
+    text
+  end
+
+  # Rewrites reStructuredText inline syntax to its visible text.
+  def strip_inline_rst(text)
+    text = text.gsub(/:[\w:+-]+:`~?([^`<]*?)\s*(<[^>]*>)?`/) { ::Regexp.last_match(1).empty? ? ::Regexp.last_match(2).to_s.delete("<>") : ::Regexp.last_match(1) }
+    text = text.gsub(/`([^`<]+?)\s*<[^>]+>`__?/, '\1')                  # `text <url>`_
+    text = text.gsub(/`([^`]+)`_+/, '\1')                                # `ref`_
+    text = text.gsub(/\|([\w -]+)\|/, '\1')                              # substitutions
+    text = text.gsub(/``([^`]+)``/, '`\1`')
+    text = text.gsub(/\s?\[(\d+|#\w*|\*)\]_/, "")                       # footnote references
+    text
+  end
+
+  # Replaces KumaScript macros ({{jsxref("Array")}}) with their first argument.
+  def strip_kumascript(text)
+    text.gsub(/\{\{\s*[\w-]+\s*\(\s*["']([^"']*)["'][^}]*\}\}/) { ::Regexp.last_match(1).split("/").last.to_s }
+        .gsub(/\{\{[^}]*\}\}/, "")
+  end
+
+  # Removes whole HTML elements whose content is never prose, then all tags.
+  def strip_html(text)
+    text = text.gsub(/<!--.*?-->/m, "")
+    %w[pre script style table svg code-block math].each do |tag|
+      text = text.gsub(%r{<#{tag}\b[^>]*>.*?</#{tag}>}mi, "")
+    end
+    text = text.gsub(%r{<br\s*/?>}i, " ")
+    # Strip remaining tags, but not inside `inline code` spans, where <div>
+    # is the subject of the sentence rather than markup.
+    text.split(/(`[^`\n]+`)/).map do |segment|
+      segment.start_with?("`") ? segment : segment.gsub(%r{</?[a-zA-Z][\w:-]*(\s[^<>]*)?/?>}m, "")
+    end.join
+  end
+
+  # Removes RST simple tables: a border of ===  === columns, rows, and closing border(s).
+  def drop_rst_simple_tables(lines)
+    out = []
+    in_table = false
+    borders = 0
+    lines.each_with_index do |line, index|
+      is_border = line =~ /\A\s*=+(\s+=+)+\s*\z/
+      if !in_table && is_border
+        in_table = true
+        borders = 1
+        next
+      end
+      if in_table
+        borders += 1 if is_border
+        next_line = lines[index + 1].to_s
+        in_table = false if is_border && borders >= 2 && next_line.strip.empty?
+        next
+      end
+      out << line
+    end
+    out
+  end
+
+  PROSE_ADMONITIONS = %w[note warning tip important caution attention hint seealso admonition versionadded versionchanged deprecated topic sidebar danger error].freeze
+
+  # Removes RST directives with their indented bodies. Prose admonitions keep
+  # their body text, dedented; everything else (code-block, literalinclude,
+  # toctree, image, table...) is dropped. Also drops literal blocks after "::".
+  def drop_rst_blocks(lines)
+    out = []
+    index = 0
+    while index < lines.length
+      line = lines[index]
+      indent = line[/\A */].length
+      if line =~ /\A(\s*)\.\.\s+([\w:-]+)::\s*(.*)\z/
+        name = ::Regexp.last_match(2).split(":").last
+        argument = ::Regexp.last_match(3)
+        body = []
+        index += 1
+        while index < lines.length && (lines[index].strip.empty? || lines[index][/\A */].length > indent)
+          body << lines[index]
+          index += 1
+        end
+        if PROSE_ADMONITIONS.include?(name)
+          kept = body.reject { |body_line| body_line.strip.start_with?(":") && body_line.strip =~ /\A:[\w-]+:/ }
+          out << "" << argument unless argument.strip.empty? || name.start_with?("version") || name == "deprecated"
+          out.concat(drop_rst_blocks(kept.map { |body_line| body_line.sub(/\A {1,#{indent + 4}}/, "") }))
+          out << ""
+        end
+        next
+      end
+      if line =~ /\A\s*\.\.\s/ || line.strip == ".."                    # comments, targets, substitutions
+        index += 1
+        index += 1 while index < lines.length && !lines[index].strip.empty? && lines[index][/\A */].length > indent
+        next
+      end
+      if line =~ /::\s*\z/
+        out << line.sub(/\s*::\s*\z/, line.strip == "::" ? "" : ":")
+        index += 1
+        index += 1 while index < lines.length && lines[index].strip.empty?
+        index += 1 while index < lines.length && (lines[index].strip.empty? || lines[index][/\A */].length > indent)
+        out << ""
+        next
+      end
+      out << line
+      index += 1
+    end
+    out
+  end
+
+  # Removes Markdown indented code blocks: a run of lines indented 4+ spaces
+  # (or a tab) after a blank line, when the run reads as code. Indented prose
+  # (list continuations) is kept.
+  def drop_indented_code(lines)
+    out = []
+    index = 0
+    while index < lines.length
+      line = lines[index]
+      previous_blank = index.zero? || lines[index - 1].strip.empty?
+      if previous_blank && line =~ /\A(    |\t)\s*\S/
+        block = []
+        while index < lines.length && (lines[index] =~ /\A(    |\t)/ || lines[index].strip.empty?)
+          block << lines[index]
+          index += 1
+        end
+        nonblank = block.reject { |block_line| block_line.strip.empty? }
+        codeish = nonblank.count { |block_line| code_line?(block_line) }
+        if codeish * 2 >= nonblank.length
+          out << ""
+        else
+          out.concat(block)
+        end
+        next
+      end
+      out << line
+      index += 1
+    end
+    out
+  end
+
+  # Removes fenced code blocks (``` and ~~~) including unterminated ones.
+  def drop_fences(lines)
+    out = []
+    fence = nil
+    lines.each do |line|
+      if fence
+        fence = nil if line.strip.sub(/\A(?:>\s*)+/, "").start_with?(fence)
+        next
+      end
+      if (match = line.match(/\A\s*(?:>\s*)*(`{3,}|~{3,})/))  # also fences inside > blockquotes
+        fence = match[1]
+        next
+      end
+      out << line
+    end
+    out
+  end
+
+  # Removes YAML (---) or TOML (+++) front matter, and PEP-style RFC 822 headers.
+  def drop_front_matter(text, format)
+    text = text.sub(/\A---\s*\n.*?\n---\s*\n/m, "")
+    text = text.sub(/\A\+\+\+\s*\n.*?\n\+\+\+\s*\n/m, "")
+    text = text.sub(/\A(?:[A-Z][\w-]*:.*\n(?:[ \t]+.*\n)*)+/, "") if format == :pep
+    text
+  end
+
+  # Full cleaning pipeline. format is :md, :rst, :pep or :mdn.
+  def clean(text, format)
+    text = text.encode("UTF-8", invalid: :replace, undef: :replace).gsub("\r\n", "\n")
+    text = drop_front_matter(text, format)
+    text = strip_kumascript(text) if format == :mdn
+    text = text.gsub(/```([^\n]+?)```/, '`\\1`') # ```inline``` spans written with triple backticks
+    lines = text.split("\n", -1)
+    lines = drop_fences(lines)
+    text = lines.join("\n")
+    text = strip_html(text) unless %i[rst pep].include?(format) # RST uses <...> in ``literals`` and links
+    lines = text.split("\n", -1)
+    if %i[rst pep].include?(format)
+      lines = drop_rst_simple_tables(lines)
+      lines = drop_rst_blocks(lines)
+    else
+      lines = drop_indented_code(lines)
+    end
+    lines = lines.map do |line|
+      line = strip_inline_rst(line) if %i[rst pep].include?(format)
+      line = strip_inline_markdown(line)
+      CGI.unescapeHTML(line).gsub(" ", " ").rstrip
+    end
+    lines = lines.reject { |line| furniture_line?(line) || code_line?(line) }
+    lines = lines.reject { |line| line.strip =~ /\A([-*+]|\d+\.)\s*\z/ } # empty list items
+    text = lines.join("\n").gsub(/\n{3,}/, "\n\n").strip
+    "#{text}\n"
+  end
+
+  def word_count(text)
+    text.split.length
+  end
+
+  # Git sources
+
+  def run!(*command)
+    _output, status = Open3.capture2e(*command)
+    raise "failed: #{command.join(' ')}" unless status.success?
+  end
+
+  # Shallow, sparse fetch of one pinned commit; returns the checkout folder.
+  def checkout(repo, patterns)
+    sha = PINS.fetch(repo)
+    dir = File.join(SRC_CACHE, repo.tr("/", "_"))
+    stamp = File.join(dir, ".pinned-sha")
+    return dir if File.exist?(stamp) && File.read(stamp) == sha
+
+    FileUtils.rm_rf(dir)
+    FileUtils.mkdir_p(dir)
+    run!("git", "-C", dir, "init", "-q")
+    run!("git", "-C", dir, "remote", "add", "origin", "https://github.com/#{repo}.git")
+    run!("git", "-C", dir, "sparse-checkout", "set", "--no-cone", *patterns)
+    run!("git", "-C", dir, "fetch", "-q", "--depth", "1", "--filter=blob:none", "origin", sha)
+    run!("git", "-C", dir, "checkout", "-q", "FETCH_HEAD")
+    File.write(stamp, sha)
+    dir
+  end
+
+  def output_name(source, path)
+    "#{source}__#{path.tr('/', '_').sub(/\.(md|txt|rst)\z/, '')}.md"
+  end
+
+  # Writes one cleaned document into its register and records it in the manifest.
+  def write_doc(register, source, path, url, text)
+    name = output_name(source, path)
+    File.write(File.join(@out, register, name), text)
+    @manifest << [register, name, url, word_count(text)]
+  end
+
+  MIN_WORDS = 300
+  MAX_WORDS = 8000
+
+  # Samples files at random (fixed seed) from one repo until target words are reached.
+  def sample_repo(register:, source:, repo:, patterns:, glob:, format:, target:, exclude: nil)
+    dir = checkout(repo, patterns)
+    paths = Dir.chdir(dir) { Dir.glob(glob).sort }
+    paths = paths.reject { |path| path =~ exclude } if exclude
+    rng = Random.new(SEED)
+    total = 0
+    paths.shuffle(random: rng).each do |path|
+      break if total >= target
+
+      text = clean(File.read(File.join(dir, path)), format)
+      words = word_count(text)
+      next if words < MIN_WORDS || words > MAX_WORDS
+
+      write_doc(register, source, path, "#{repo}@#{PINS[repo]}:#{path}", text)
+      total += words
+    end
+  end
+
+  # READMEs: fixed repo list, each pinned to its last commit before 2023.
+  # Chosen from the most-starred repos per language, skipping awesome-lists,
+  # tutorials, books, interview prep, mostly non-English and mostly-link READMEs.
+  # Format: [language group, repo, sha, path]
+
+  READMES = [
+    ["JS/TS", "react/react", "de7d1c90718ea8f4844a2219991f7115ef2bd2c5", "README.md"],
+    ["JS/TS", "n8n-io/n8n", "99e3eb634bd34fa6791e09f112ce9e49407fed49", "README.md"],
+    ["JS/TS", "vuejs/vue", "0e8511a8becf627e00443bd799dd99e5fd1b8a35", "README.md"],
+    ["JS/TS", "microsoft/vscode", "56e16bf51a7b620ba40b20c0ed94db2d1265295b", "README.md"],
+    ["JS/TS", "clash-verge-rev/clash-verge-rev", "3bf0ac087f4d27bb52bb9dc8e2c470a956897d5e", "README.md"],
+    ["JS/TS", "axios/axios", "abd2cb83a3bc3be81438763eb50efb809b2b5a94", "README.md"],
+    ["JS/TS", "react/create-react-app", "d960b9e38c062584ff6cfb1a70e1512509a966e7", "README.md"],
+    ["JS/TS", "excalidraw/excalidraw", "fdd8552637c21d0b2317f33feb4247d2e46050dc", "README.md"],
+    ["JS/TS", "louislam/uptime-kuma", "cd7a6e4019d30affe601e7a41decd235a4b2e049", "README.md"],
+    ["JS/TS", "immich-app/immich", "9edbff0ec05a3c12c28f2aa0ca1c81eaa13da062", "README.md"],
+    ["JS/TS", "sveltejs/svelte", "de6821a1de6574b1aa987944fe9a5f0b5f7724bb", "README.md"],
+    ["JS/TS", "anuraghazra/github-readme-stats", "9eb0c3cbb40d551b93536c45100994d4c83b8c04", "readme.md"],
+    ["JS/TS", "microsoft/playwright", "a30aac56687598c373c51255308ef5833de0c9bb", "README.md"],
+    ["JS/TS", "typicode/json-server", "524c9cc94ced67316a80990116a3376c74978c8e", "README.md"],
+    ["Python", "AUTOMATIC1111/stable-diffusion-webui", "210449b374d522c94a67fe54289a9eb515933a9f", "README.md"],
+    ["Python", "langchain-ai/langchain", "d95b39d37f9b15440cd87e97df7132699f69c8ab", "README.md"],
+    ["Python", "sherlock-project/sherlock", "9ea08b2c7357da45f648469d4746dc0a4c4cefaf", "README.md"],
+    ["Python", "openai/whisper", "28769fcfe50755a817ab922a7bc83483159600a9", "README.md"],
+    ["Python", "pytorch/pytorch", "39d49dbe4546c9f4d153ec748f62371e4546158a", "README.md"],
+    ["Python", "nvbn/thefuck", "ceeaeab94b5df5a4fe9d94d61e4f6b0bbea96378", "README.md"],
+    ["Python", "3b1b/manim", "a31c4ae3c23f060a34f3a4f5062c1d67fc4c268a", "README.md"],
+    ["Go", "golang/go", "db36eca33c389871b132ffb1a84fd534a349e8d8", "README.md"],
+    ["Go", "kubernetes/kubernetes", "886c4b0cf262d3ecb3d72a04d9fde23cde20be26", "README.md"],
+    ["Go", "fatedier/frp", "804f2910fd7612729af14e75c3558fe2d3765fa4", "README.md"],
+    ["Go", "syncthing/syncthing", "fb4209e382ffa08d53f96569d91f5c4fe172d622", "README.md"],
+    ["Go", "gohugoio/hugo", "e754d5cb3e6545ab5c21668a3e775ca5e9084761", "README.md"],
+    ["Go", "gin-gonic/gin", "8659ab573cf7d26b2fa2a41e90075d84606188f1", "README.md"],
+    ["Go", "junegunn/fzf", "ec20dfe312fb31dca2ebf7aa0caa05cd582cf131", "README.md"],
+    ["Go", "jesseduffield/lazygit", "7c5f33980f541472aa29e4e072ace63358983308", "README.md"],
+    ["Go", "netdata/netdata", "a0be1a70d75b1fa066b81234d8cf3c85d312a2dd", "README.md"],
+    ["Rust", "rustdesk/rustdesk", "0dcf10616d0f0e45a1f15341d72f34ba86413326", "README.md"],
+    ["Rust", "rust-lang/rust", "c9825f7087adcd9a132d896853b562087e0421a9", "README.md"],
+    ["Rust", "zed-industries/zed", "eeb21af841d3bae73f313902a82126497339c7c9", "README.md"],
+    ["Rust", "dani-garcia/vaultwarden", "613b2519edc53dfcc7f82ea4e402ff846ab9cc04", "README.md"],
+    ["Rust", "BurntSushi/ripgrep", "61101289fabc032fd8e90009c41d0b78e6dfc9a2", "README.md"],
+    ["Rust", "alacritty/alacritty", "2bd26fbeb0c51cd8a98ae31d58ea105d1274387a", "README.md"],
+    ["Rust", "sharkdp/bat", "4e34b362f844dae57b017e56a24235d8163ffbf7", "README.md"],
+    ["Rust", "FuelLabs/sway", "9a0e658ed70b429c5fe39537620ef6f9d11d4729", "README.md"],
+    ["Rust", "meilisearch/meilisearch", "776acb5ed3b825c971f1de36e6ac908eb7b98945", "README.md"],
+    ["Rust", "FuelLabs/fuel-core", "a3f584f12bb3e160aa00e08616a27c81734ebd02", "README.md"],
+    ["Rust", "lencx/ChatGPT", "a6bac89a875b15669476b59d6b8a3ce3b0454395", "README.md"],
+    ["Java", "NationalSecurityAgency/ghidra", "895be954b10a1c43fd0130a5808cba233cf58288", "README.md"],
+    ["Java", "elastic/elasticsearch", "73c4998dc394d804f35356eb1cdec739ba075c8f", "README.asciidoc"],
+    ["Java", "termux/termux-app", "2f5a6f7de663074df829a62e44a23ee70e932763", "README.md"],
+    ["Java", "dbeaver/dbeaver", "b7c920dc2c69c39aa40f90bc56a1f4cfe272426a", "README.md"],
+    ["Java", "google/guava", "dd4a93a203223327c5d8efe9028b0a9d292bceab", "README.md"],
+    ["Java", "ReactiveX/RxJava", "47d413d50cdd13763bdc8667c4e604539c147827", "README.md"],
+    ["Java", "lysine-dev/retrofit", "f6d2ccf78bb50171c4d55050949a7c7132613da6", "README.md"],
+    ["C/C++", "Genymobile/scrcpy", "d8c2fe6ef2279769089fb617e93735217a8668b4", "README.md"],
+    ["C/C++", "react/react-native", "efd39eea6f553638b2430cbf0c3eed519995a940", "README.md"],
+    ["C/C++", "ventoy/Ventoy", "c6bd857cbe5a94d7a508519c229c84c542971f1c", "README.md"],
+    ["C/C++", "electron/electron", "644243efd61b75c22707605d9d0dbc6ade4fe458", "README.md"],
+    ["C/C++", "obsproject/obs-studio", "88ea0bbb56b0a020b60c908a706cbe2403a13fd8", "README.rst"],
+    ["C/C++", "godotengine/godot", "35d0f712bae35fe92c6e1fd7e66073833dc1adfd", "README.md"],
+    ["C/C++", "redis/redis", "af0a4fe20771603f0eab75a1f60748d124cf33c3", "README.md"],
+    ["C/C++", "microsoft/terminal", "547349af77df16d0eed1c73ba3041c84f7b063da", "README.md"],
+    ["Ruby", "rails/rails", "dce7c1cd7c01f7320f4d11c2d5aba3eca779124f", "README.md"],
+    ["Ruby", "huginn/huginn", "d72301b44f2fe44830dd71f754c16725ae9eff6e", "README.md"],
+    ["Ruby", "mastodon/mastodon", "ef4d29c8791086b11f6e36aa121ff5c9b5fa0103", "README.md"],
+    ["Ruby", "fastlane/fastlane", "6ff1c49bd90bdc29a94b6f99f568cf86fffc376d", "README.md"],
+    ["Ruby", "chatwoot/chatwoot", "4941c93cb0566c79207401660f89065326aaf2ce", "README.md"],
+    ["Ruby", "rapid7/metasploit-framework", "3624bee263078806490a5bd8706bbe871cb1962a", "README.md"],
+    ["Ruby", "freeCodeCamp/devdocs", "11db3b173cdfa8845cc0c79d2392b261fff6b391", "README.md"],
+    ["Ruby", "hashicorp/vagrant", "672a408dbc82e0fcf4067c5b21eaf3e8c2cce048", "README.md"],
+    ["Ruby", "gitlabhq/gitlabhq", "2b5bd61ab9de9b203ff42f23051770585805d5e3", "README.md"],
+    ["Ruby", "heartcombo/devise", "41003bf5deaf2c09073a3a3701e32aaf266e991c", "README.md"],
+    ["Ruby", "ruby/ruby", "0bb07e5ba40cdc45d55743dd1ebaadd7e7363e7f", "README.md"],
+    ["Ruby", "Homebrew/homebrew-cask", "24b9de765503afe75b184ef3bca5c7bffdfd9477", "README.md"],
+    ["Ruby", "opf/openproject", "b03be44e6c2d8c60d03e7cfab70a1371d95f507b", "README.md"],
+    ["PHP", "nextcloud/server", "e4e20bf40ad8ca139655b36a6efa2b1710ae50f0", "README.md"],
+    ["PHP", "laravel/framework", "7797de80132599971fdaf03f6c0bfd62b5ae15d8", "README.md"],
+    ["PHP", "filamentphp/filament", "40ede43905d9346404bad8867da888b799e4e3a3", "README.md"],
+    ["PHP", "symfony/symfony", "fc502bec69586c4c5db31d126d4bc2506bae40f3", "README.md"],
+    ["PHP", "blueimp/jQuery-File-Upload", "0e92a4d4613d4ed5231ee0d8513519f2e04f99ba", "README.md"],
+    ["PHP", "bagisto/bagisto", "7a5b52e6d4d46a71281c9a7d1a9581617d91b53d", "README.md"],
+    ["PHP", "fzaninotto/Faker", "5ffe7db6c80f441f150fc88008d64e64af66634b", "readme.md"],
+    ["PHP", "firefly-iii/firefly-iii", "15605dd1633d7b1e014e7f44fbb945faf8755f8c", "readme.md"],
+    ["PHP", "krayin/laravel-crm", "d2f4a8083867dee2b6c111932dea54356fa054d7", "README.md"],
+    ["PHP", "guzzle/guzzle", "8459341c16f96b9610dcdfe22bd3060d60c0da04", "README.md"],
+    ["PHP", "PHPMailer/PHPMailer", "7c38295b17a477837e4954f204988e06eb3354f3", "README.md"],
+    ["PHP", "matomo-org/matomo", "583a3f403f39f0bd7be6d83335f6a50d4d23a1dd", "README.md"],
+    ["PHP", "WordPress/WordPress", "0908abdfc694c4d9a9b3dc2bd0ad2ebbad5ca51f", "readme.html"],
+    ["C#", "jellyfin/jellyfin", "2fbdc0c1638d0e750cae43cc44fea10414e887c0", "README.md"],
+    ["C#", "shadowsocks/shadowsocks-windows", "99871884bcb36738e5a0a961f0cb49400ead6edd", "README.md"],
+    ["C#", "PowerShell/PowerShell", "f04940b76c648c60371b161626e18225d08ecdf6", "README.md"],
+    ["C#", "files-community/Files", "4b8f172385a9b49a79b7918ba688ba5f804b081e", "README.md"],
+    ["C#", "dotnet/aspnetcore", "74932ed2c142007e5f700e1482683a5188edffb6", "README.md"],
+    ["C#", "DevToys-app/DevToys", "e812235e9a906f8bc517793b6b70b66e56b653bf", "README.md"],
+    ["C#", "microsoft/calculator", "44820e910da28d8ca2ecccd9b02b438d1cfd73e2", "README.md"],
+    ["C#", "dnSpy/dnSpy", "2b6dcfaf602fb8ca6462b8b6237fdfc0c74ad994", "README.md"],
+    ["C#", "NickeManarin/ScreenToGif", "22752bd518d009cb91fb10fc6ed08678a0685465", "README.md"],
+    ["C#", "Devolutions/UniGetUI", "f6e532d2ca45c257a80d18f031ae487365773e10", "readme.md"],
+    ["C#", "icsharpcode/ILSpy", "94982b5368c46f58f0af2bdbd3ba300574e0f8e4", "README.md"],
+    ["C#", "QL-Win/QuickLook", "47540eef9578c8af7e229fe73d9fafbece2a5230", "README.md"],
+    ["C#", "mxgmn/WaveFunctionCollapse", "a6f79f0f1a4220406220782b71d3fcc73a24a4c2", "README.md"],
+    ["Swift/Kotlin", "swiftlang/swift", "2d9e9b28e96fd56988b16f59ecd6413bfb09df12", "README.md"],
+    ["Swift/Kotlin", "topjohnwu/Magisk", "78a444d601cde38aaaab0cc65954b3ccf8c5d125", "README.MD"],
+    ["Swift/Kotlin", "JetBrains/kotlin", "4c925d05883a8073e6732bca95bf575beb031a59", "ReadMe.md"],
+    ["Swift/Kotlin", "iina/iina", "da1e06cf41c32390356e2b69120cc969bcd31612", "README.md"],
+    ["Swift/Kotlin", "team-spotube/spotube", "84d08cc762a08ac5f248a36b6e01d4e6f0bc0c33", "README.md"],
+    ["Swift/Kotlin", "exelban/stats", "0394d7bb7ff15d0b2ff07cc81786a35b16f95dca", "README.md"],
+    ["Swift/Kotlin", "Alamofire/Alamofire", "ce7f662709a152e840b130a158b9afef3402e146", "README.md"],
+    ["Swift/Kotlin", "lysine-dev/okhttp", "3c058293f6de5be0f79f5101a97980e1eef1cb46", "README.md"],
+    ["Swift/Kotlin", "utmapp/UTM", "305cfd5cd1d3aa50bebd5e5dbedbb07bf09e9b43", "README.md"],
+    ["Swift/Kotlin", "MonitorControl/MonitorControl", "31365af511de0a8e8003472da179b5936c64844e", "README.md"],
+    ["Swift/Kotlin", "shadowsocks/shadowsocks-android", "52f7fa6e383e46e9bee7622dc1488b04ca2d8333", "README.md"],
+    ["Swift/Kotlin", "shadowsocks/ShadowsocksX-NG", "0e0e5126d184e39efe2f027e62f7f0129b0871f8", "README.md"],
+    ["Swift/Kotlin", "RikkaApps/Shizuku", "787870bc229baa7ec90251c214cd233777830c8f", "README.md"],
+    ["Swift/Kotlin", "rxhanson/Rectangle", "159bd8705e62bb773f5fd2233d364deefb7c7667", "README.md"],
+  ].freeze
+
+  README_TARGET_PER_LANGUAGE = 10_000
+  README_CAP_PER_LANGUAGE = 15_000
+
+  # GETs url, or reads it from SRC_CACHE when an earlier fetch saved it. Returns nil on failure.
+  def fetch_url(url)
+    cache = File.join(SRC_CACHE, "raw", url.gsub(/[^\w.-]+/, "_"))
+    return File.read(cache) if File.exist?(cache)
+
+    output, status = Open3.capture2("curl", "-sfL", "--compressed", "--retry", "3", "--max-time", "60", "-A", "Mozilla/5.0", url)
+    return nil unless status.success?
+
+    FileUtils.mkdir_p(File.dirname(cache))
+    File.write(cache, output)
+    output.force_encoding("UTF-8").scrub("")
+  end
+
+  def build_readmes
+    totals = Hash.new(0)
+    READMES.each do |language, repo, sha, path|
+      next if totals[language] >= README_TARGET_PER_LANGUAGE
+
+      raw = fetch_url("https://raw.githubusercontent.com/#{repo}/#{sha}/#{path}") or next
+      format = path.end_with?(".rst") ? :rst : :md
+      text = clean(raw.force_encoding("UTF-8").scrub(""), format)
+      words = word_count(text)
+      next if words < 150 || totals[language] + words > README_CAP_PER_LANGUAGE
+
+      write_doc("readmes", repo.tr("/", "_"), path, "#{repo}@#{sha}:#{path}", text)
+      totals[language] += words
+    end
+  end
+
+  # Incidents: fixed list of public postmortems published before 2023.
+  # Fetched from the Wayback Machine snapshot nearest to 2023-01-01.
+  # Format: [source name, publication date, url, optional CSS selector]
+
+  INCIDENTS = [
+    ["gitlab", "2017-02-10", "https://about.gitlab.com/blog/2017/02/10/postmortem-of-database-outage-of-january-31/"],
+    ["github", "2018-10-30", "https://github.blog/2018-10-30-oct21-post-incident-analysis/"],
+    ["github", "2016-02-03", "https://github.blog/2016-02-03-january-28th-incident-report/"],
+    ["cloudflare", "2019-07-12", "https://blog.cloudflare.com/details-of-the-cloudflare-outage-on-july-2-2019/"],
+    ["cloudflare", "2022-06-21", "https://blog.cloudflare.com/cloudflare-outage-on-june-21-2022/"],
+    ["cloudflare", "2020-07-18", "https://blog.cloudflare.com/cloudflare-outage-on-july-17-2020/"],
+    ["cloudflare", "2017-02-23", "https://blog.cloudflare.com/incident-report-on-memory-leak-caused-by-cloudflare-parser-bug/"],
+    ["cloudflare", "2017-01-01", "https://blog.cloudflare.com/how-and-why-the-leap-second-affected-cloudflare-dns/"],
+    ["cloudflare", "2022-10-26", "https://blog.cloudflare.com/partial-cloudflare-outage-on-october-25-2022/"],
+    ["cloudflare", "2020-08-30", "https://blog.cloudflare.com/analysis-of-todays-centurylink-level-3-outage/"],
+    ["aws", "2017-03-02", "https://aws.amazon.com/message/41926/"],
+    ["aws", "2021-12-10", "https://aws.amazon.com/message/12721/"],
+    ["aws", "2020-11-25", "https://aws.amazon.com/message/11201/"],
+    ["aws", "2011-04-29", "https://aws.amazon.com/message/65648/"],
+    ["aws", "2012-10-26", "https://aws.amazon.com/message/680342/"],
+    ["aws", "2015-09-20", "https://aws.amazon.com/message/5467D2/"],
+    ["slack", "2021-02-01", "https://slack.engineering/slacks-outage-on-january-4th-2021/"],
+    ["slack", "2022-04", "https://slack.engineering/slacks-incident-on-2-22-22/"],
+    ["atlassian", "2022-04-29", "https://www.atlassian.com/engineering/post-incident-review-april-2022-outage"],
+    ["fastly", "2021-06-08", "https://www.fastly.com/blog/summary-of-june-8-outage"],
+    ["roblox", "2022-01-20", "https://blog.roblox.com/2022/01/roblox-return-to-service-10-28-10-31-2021/"],
+    ["facebook", "2021-10-05", "https://engineering.fb.com/2021/10/05/networking-traffic/outage-details/"],
+    ["facebook", "2021-10-04", "https://engineering.fb.com/2021/10/04/networking-traffic/outage/"],
+    ["google-cloud", "2019-06-04", "https://status.cloud.google.com/incident/cloud-networking/19009"],
+    ["google-cloud", "2020-12-14", "https://status.cloud.google.com/incident/zall/20013"],
+    ["monzo", "2019-09-08", "https://monzo.com/blog/2019/09/08/why-monzo-wasnt-working-on-july-29th"],
+    ["stripe", "2019-07-10", "https://stripe.com/rcas/2019-07-10"],
+    ["joyent", "2014-05-28", "https://www.joyent.com/blog/postmortem-for-outage-of-us-east-1-may-27-2014"],
+    ["azure", "2012-03-09", "https://azure.microsoft.com/en-us/blog/summary-of-windows-azure-service-disruption-on-feb-29th-2012/"],
+    ["sentry", "2015-07-23", "https://blog.sentry.io/2015/07/23/transaction-id-wraparound-in-postgres"],
+    ["gocardless", "2017-10", "https://gocardless.com/blog/incident-review-api-and-dashboard-outage-on-10th-october/"],
+    ["epic", "2018-02-08", "https://www.epicgames.com/fortnite/en-US/news/postmortem-of-service-outage-at-3-4m-ccu"],
+    ["npm", "2016-03-23", "https://blog.npmjs.org/post/141577284765/kik-left-pad-and-npm"],
+    ["instapaper", "2017-02", "https://medium.com/making-instapaper/instapaper-outage-cause-recovery-3c32a7e9cc5f"],
+    ["buildkite", "2016-08", "https://building.buildkite.com/outage-post-mortem-for-august-23rd-82b619a3679b"],
+    ["honeycomb", "2022", "https://www.honeycomb.io/blog/incident-review-you-cant-deploy-binaries-that-dont-exist"],
+    ["discord", "2020-03", "https://discord.statuspage.io/incidents/62gt9cgjwdgf"],
+    ["travis", "2016", "https://www.traviscistatus.com/incidents/khzk8bg4p9sy"],
+    ["heroku", "2022", "https://blog.heroku.com/april-2022-incident-review"],
+    ["circleci", "2015", "https://circleci.statuspage.io/incidents/hr0mm9xmm3x6"],
+    ["cloudflare", "2020-11-24", "https://blog.cloudflare.com/a-byzantine-failure-in-the-real-world/"],
+    ["cloudflare", "2016", "https://blog.cloudflare.com/todays-outage-post-mortem-82515/"],
+    ["github", "2018-03-01", "https://github.blog/2018-03-01-ddos-incident-report/"],
+    ["github", "2012-09-14", "https://github.blog/2012-09-14-github-availability-this-week/"],
+    ["gitlab", "2017-02-01", "https://about.gitlab.com/blog/2017/02/01/gitlab-dot-com-database-incident/"],
+    ["aws", "2012-07-02", "https://aws.amazon.com/message/67457/"],
+    ["aws", "2012-12-24", "https://aws.amazon.com/message/680587/"],
+    ["aws", "2019-08-23", "https://aws.amazon.com/message/56489/"],
+    ["google-cloud", "2016-04-11", "https://status.cloud.google.com/incident/compute/16007"],
+    ["google-cloud", "2019-06-04", "https://cloud.google.com/blog/topics/inside-google-cloud/an-update-on-sundays-service-disruption"],
+    ["azure", "2014-12-17", "https://azure.microsoft.com/en-us/blog/final-root-cause-analysis-and-improvement-areas-nov-18-azure-storage-service-interruption/"],
+    ["travis", "2016-09-30", "https://blog.travis-ci.com/2016-09-30-the-day-we-deleted-our-vm-images"],
+    ["mozilla", "2019-07-12", "https://hacks.mozilla.org/2019/07/add-ons-outage-post-mortem-result/"],
+    ["basecamp", "2014-03-24", "https://signalvnoise.com/posts/3729-basecamp-network-attack-postmortem"],
+    ["twilio", "2013-07-23", "https://www.twilio.com/blog/2013/07/billing-incident-post-mortem-breakdown-analysis-and-root-cause.html"],
+    ["dropbox", "2014-01-12", "https://dropbox.tech/infrastructure/outage-post-mortem"],
+    ["allegro", "2018-08", "https://blog.allegro.tech/2018/08/postmortem-why-allegro-went-down.html"],
+    ["letsencrypt", "2020-03", "https://community.letsencrypt.org/t/2020-02-29-caa-rechecking-bug/114591"],
+    ["coinbase", "2019", "https://blog.coinbase.com/incident-post-mortem-june-25-26-2019-1ac9f4d7a1ab"],
+    ["spotify", "2022-03", "https://engineering.atspotify.com/2022/03/incident-report-spotify-outage-on-march-8/"],
+    ["mozilla", "2022-02", "https://hacks.mozilla.org/2022/02/retrospective-and-technical-details-on-the-recent-firefox-outage/"],
+    ["azure", "2014-11", "https://azure.microsoft.com/en-us/blog/update-on-azure-storage-service-interruption/"],
+    ["github", "2022-03-23", "https://github.blog/2022-03-23-an-update-on-recent-service-disruptions/"],
+    ["github", "2022-05-04", "https://github.blog/2022-05-04-github-availability-report-april-2022/"],
+    ["github", "2021-12-01", "https://github.blog/2021-12-01-github-availability-report-november-2021/"],
+    ["slack", "2022", "https://slack.engineering/a-terrible-horrible-no-good-very-bad-day-at-slack/"],
+  ].freeze
+
+  SKIP_TAGS = %w[script style nav footer aside form noscript svg pre table figure button iframe select header].freeze
+  NOISE = /(\A|[\s_-])(comments?|share|sharing|social|related|newsletter|subscribe|sidebar|cookie|breadcrumbs?|author-bio|post-tags|tags|footer|nav|navigation|menu|promo|signup|cta)(\z|[\s_-])/i
+
+  INLINE_TAGS = %w[a abbr b bdi bdo cite code data dfn em i kbd mark q s samp small span strong sub sup time u var wbr img del ins].freeze
+
+  # Converts an HTML element to Markdown-ish blocks of prose.
+  def html_to_blocks(node, blocks, buffer)
+    node.children.each do |child|
+      if child.text?
+        buffer << child.text
+        next
+      end
+      next unless child.element?
+
+      name = child.name.downcase
+      next if SKIP_TAGS.include?(name) && !(name == "header" && child.at_css("h1"))
+      next if "#{child['class']} #{child['id']}" =~ NOISE
+
+      if name =~ /\Ah([1-6])\z/
+        flush(buffer, blocks)
+        blocks << "#{'#' * ::Regexp.last_match(1).to_i} #{child.text.split.join(' ')}"
+      elsif name == "li"
+        flush(buffer, blocks)
+        inner = []
+        html_to_blocks(child, inner, [])
+        blocks << "- #{inner.join(' ')}" unless inner.empty?
+      elsif name == "br"
+        flush(buffer, blocks) # pages that use <br><br> between paragraphs
+      elsif INLINE_TAGS.include?(name)
+        html_to_blocks(child, blocks, buffer)
+      else
+        flush(buffer, blocks)
+        html_to_blocks(child, blocks, buffer)
+        flush(buffer, blocks)
+      end
+    end
+  end
+
+  def flush(buffer, blocks)
+    text = buffer.join.split.join(" ")
+    blocks << text unless text.empty?
+    buffer.clear
+  end
+
+  # Picks the article body: the given selector, else the element that holds
+  # the most paragraph text directly.
+  def article_node(document, selector)
+    return document.at_css(selector) if selector && document.at_css(selector)
+
+    scores = Hash.new(0)
+    document.css("p").each { |paragraph| scores[paragraph.parent] += paragraph.text.length }
+    best = scores.max_by { |_node, score| score }&.first
+    best || document.at_css("body")
+  end
+
+  # Fetches the Wayback Machine snapshot of url nearest 2023-01-01 and caches
+  # the raw HTML. Falls back to the live page if the Wayback Machine has no
+  # snapshot or refuses. Returns [html, origin] or nil.
+  def wayback_html(url)
+    cache = File.join(SRC_CACHE, "wayback", url.gsub(/[^\w.-]+/, "_"))
+    return [File.read(cache), File.read("#{cache}.origin")] if File.exist?(cache) && File.exist?("#{cache}.origin")
+    return [File.read(cache), "wayback"] if File.exist?(cache)
+
+    [["https://web.archive.org/web/20230101000000id_/#{url}", "wayback"], [url, "live"]].each do |fetch, origin|
+      html = fetch_with_backoff(fetch)
+      next unless html && html.length > 500
+
+      FileUtils.mkdir_p(File.dirname(cache))
+      File.write(cache, html)
+      File.write("#{cache}.origin", origin)
+      return [html, origin]
+    end
+    nil
+  end
+
+  # GETs url. On 429, 503 or a dropped connection, waits 2 s doubling with
+  # jitter and tries again, five tries at most. Other errors return nil at once.
+  def fetch_with_backoff(url)
+    delay = 2
+    5.times do
+      body, status = Open3.capture2("curl", "-sL", "--compressed", "--max-time", "60", "-A", "Mozilla/5.0",
+                                    "-w", "\n%{http_code}", url)
+      code = body[/\d+\z/].to_i
+      body = body.sub(/\n\d+\z/, "").force_encoding("UTF-8").scrub("")
+      return body if status.success? && code == 200
+      return nil unless [0, 429, 503].include?(code)
+
+      sleep(delay + rand)
+      delay = [delay * 2, 60].min
+    end
+    nil
+  end
+
+  # Fetches every incident page into the cache, four at a time.
+  def prefetch_incidents
+    queue = Queue.new
+    INCIDENTS.each { |row| queue << row[2] }
+    workers = Array.new(4) do
+      Thread.new do
+        while (url = (queue.pop(true) rescue nil))
+          wayback_html(url)
+        end
+      end
+    end
+    workers.each(&:join)
+  end
+
+  # Returns the cleaned article text of one incident page, or nil.
+  def incident_text(url, selector)
+    fetched = wayback_html(url) or return nil
+    html = fetched.first
+    document = Nokogiri::HTML(html, nil, "UTF-8")
+    node = article_node(document, selector) or return nil
+    blocks = []
+    buffer = []
+    html_to_blocks(node, blocks, buffer)
+    flush(buffer, blocks)
+    clean(blocks.join("\n\n"), :md)
+  end
+
+  def build_incidents
+    prefetch_incidents
+    INCIDENTS.each do |source, date, url, selector|
+      text = incident_text(url, selector)
+      if text.nil? || word_count(text) < 300
+        warn "incident skipped (no snapshot or no body): #{url}"
+        next
+      end
+
+      path = url.sub(%r{\Ahttps?://}, "").sub(%r{/\z}, "").gsub(/[^\w.-]+/, "_")
+      origin = wayback_html(url)[1]
+      write_doc("incidents", source, path, "#{url} (published #{date}; #{origin})", text)
+    end
+  end
+
+  # Nokogiri is needed only to read incident pages, so it is installed here, through bundler/inline,
+  # and never becomes a dependency of the gem or a line in the Gemfile.
+  def load_nokogiri
+    require "bundler/inline"
+    gemfile(true, quiet: true) do
+      source "https://rubygems.org"
+      gem "nokogiri"
+    end
+  end
+
+  def write_readme
+    totals = @manifest.group_by(&:first).transform_values { |rows| [rows.length, rows.sum(&:last)] }
+    lines = []
+    lines << "Engineering prose reading corpus for sloplint rule probes. Never committed."
+    lines << "Built by script/probe-eng fetch (seed #{SEED}). Rebuild: script/probe-eng fetch"
+    lines << ""
+    lines << "Date cutoff: text written on or before #{CUTOFF}."
+    lines << "  Git sources: last commit on or before #{CUTOFF} (SHAs in MANIFEST.tsv)."
+    lines << "  Incidents: reports published before 2023, fetched from the Wayback Machine snapshot nearest 2023-01-01."
+    lines << ""
+    lines << "Totals (files, words after cleaning, wc -w style):"
+    totals.sort.each { |register, (files, words)| lines << format("  %-10s %4d files %8d words", register, files, words) }
+    lines << ""
+    lines << "Choices made by the builder (not set by anyone else):"
+    lines << "  - design/: Rust RFCs text/, Python PEPs, Kubernetes KEP READMEs, Go proposals design/*.md; 25k words target each."
+    lines << "  - reference/: MDN files/en-us/web/**/index.md and Django docs/{ref,topics,howto}/**/*.txt; 50k words target each."
+    lines << "    Django release notes, FAQ, internals and intro are left out; MDN glossary is outside web/ and so left out."
+    lines << "  - Git documents are drawn at random with seed #{SEED} and kept if #{MIN_WORDS}..#{MAX_WORDS} words after cleaning,"
+    lines << "    so stubs and very long documents are skipped. Sampling stops once a source passes its target."
+    lines << "  - readmes/: ten language groups (JS/TS, Python, Go, Rust, Java, C/C++, Ruby, PHP, C#, Swift/Kotlin),"
+    lines << "    filled in star order to about #{README_TARGET_PER_LANGUAGE} words each, never past #{README_CAP_PER_LANGUAGE}. READMEs under 150 words are skipped."
+    lines << "  - Cleaning drops code (fenced, indented, lines that read as code), tables, HTML, front matter, RST directives"
+    lines << "    (prose admonitions keep their text), badges, images, link definitions and URL-only lines. Link text is kept."
+    lines << "  - Incident pages with no usable Wayback snapshot fall back to the live page; MANIFEST.tsv marks each 'wayback' or 'live'."
+    lines << "    Live pages can change, so only those files may differ on a fresh machine. Pages that gave under 300 words are skipped."
+    lines << "  - Incident pages: article body only (navigation, footers, comments, share widgets, tables and code dropped)."
+    File.write(File.join(@out, "README.txt"), lines.join("\n") + "\n")
+  end
+
+  # Rebuilds root/.corpus/eng: clears the four registers, writes every document, MANIFEST.tsv and README.txt.
+  def fetch(root = File.expand_path("..", __dir__))
+    load_nokogiri
+    @out = File.join(root, ".corpus", "eng")
+    @manifest = []
+    REGISTERS.each do |register|
+      FileUtils.rm_rf(File.join(@out, register))
+      FileUtils.mkdir_p(File.join(@out, register))
+    end
+    FileUtils.mkdir_p(SRC_CACHE)
+
+    sample_repo(register: "design", source: "rust-rfcs", repo: "rust-lang/rfcs", patterns: ["/text/"],
+                glob: "text/*.md", format: :md, target: 25_000)
+    sample_repo(register: "design", source: "python-peps", repo: "python/peps", patterns: ["/pep-*.txt", "/pep-*.rst"],
+                glob: "pep-*.{txt,rst}", format: :pep, target: 25_000)
+    sample_repo(register: "design", source: "k8s-keps", repo: "kubernetes/enhancements", patterns: ["/keps/**/README.md"],
+                glob: "keps/sig-*/**/README.md", format: :md, target: 25_000)
+    sample_repo(register: "design", source: "go-proposals", repo: "golang/proposal", patterns: ["/design/"],
+                glob: "design/*.md", format: :md, target: 25_000)
+    sample_repo(register: "reference", source: "mdn", repo: "mdn/content", patterns: ["/files/en-us/web/"],
+                glob: "files/en-us/web/**/index.md", format: :mdn, target: 50_000)
+    sample_repo(register: "reference", source: "django", repo: "django/django", patterns: ["/docs/"],
+                glob: "docs/{ref,topics,howto}/**/*.txt", format: :rst, target: 50_000)
+    build_readmes
+    build_incidents
+
+    manifest = @manifest.map { |row| row.join("\t") }
+    File.write(File.join(@out, "MANIFEST.tsv"), "register\tfile\tsource\twords\n" + manifest.join("\n") + "\n")
+    write_readme
+    @manifest.group_by(&:first).each { |register, rows| puts "#{register}: #{rows.length} files, #{rows.sum(&:last)} words" }
+  end
+end
+
+if $PROGRAM_NAME == __FILE__
+  if ARGV.first == "fetch"
+    ProbeEng.fetch(*ARGV.drop(1).map { |root| File.expand_path(root) })
+    exit
+  end
+  begin
+    ProbeEng.probe(ARGV)
+  rescue ArgumentError => e
+    abort e.message
+  end
+end
