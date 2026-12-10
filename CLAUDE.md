@@ -73,8 +73,9 @@ abstracts, Wikipedia, recipes, reviews, books, poetry and reddit, each title
 paired with gpt4, llama-chat and mistral-chat generations. `script/probe-raid
 fetch` downloads it into `.corpus/` (ignored, never committed) and
 `script/probe-raid RULE` prints notes per thousand words for human against model
-text per domain, then every human hit for reading. A rule that fires on human
-news or abstracts at anything like its model rate is not done. `script/probe-raid
+text per domain, then every human hit for reading. A human rate near the model
+rate is a reason to read the human hits for fairness, and it sets the rule's
+severity; it does not decide whether the rule ships. `script/probe-raid
 --time` scans the whole catalog over 8.7 MB and reports seconds per megabyte;
 about 2 s/MB is normal, and a jump means a pattern backtracks. RAID has no
 design docs or incident reports, so it is the floor, not the whole probe: a

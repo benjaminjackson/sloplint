@@ -7,6 +7,15 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### [Unreleased]
 
+- `docs/SPEC.md`, `docs/JUDGE.md` and `CLAUDE.md` now state one gate for
+  every rule. A rule exists when a reader shown a flagged unit agrees it
+  should go, whoever wrote it. It is on by default when more than half of
+  the hits read in the engineering register are fair. How often people
+  write the same thing, against how often models do, sets severity and no
+  longer decides whether a rule ships. `same-weight`, `name-the-thing`,
+  `dressed-pair`, `mirrored-opposites` and `said-before` now give their
+  fair share as the reason they are off by default. No rule's pattern,
+  confidence or severity changed.
 - `positive-form` now flags a choice already made that names the option
   turned down and gives no reason ("We went with the managed queue, not a
   self-hosted broker."). Before, any sentence that said it stated a
