@@ -62,13 +62,9 @@ RSpec.describe "Sloplint::RULES" do
         end
       end
 
-      # ok fixtures pin the pattern on the raw text, so they are scanned with
-      # markdown: false. Every check blanks code by default, and an ok fixture
-      # can pin what the pattern does next to a code span ("That's the whole
-      # fix `list` for the release."); blanked, the span is gone.
       rule.examples_ok.each do |example|
         it "ignores: #{example.inspect}" do
-          notes = Sloplint::Engine.scan(example, rules: [rule], markdown: false)
+          notes = Sloplint::Engine.scan(example, rules: [rule])
           expect(notes).to be_empty
         end
       end
@@ -198,7 +194,7 @@ RSpec.describe "Sloplint::RULES" do
     Sloplint::RULES.each do |owner|
       owner.examples_ok.each do |example|
         it "#{owner.id}'s ok-fixture #{example.inspect} trips no other rule" do
-          notes = Sloplint::Engine.scan(example, markdown: false) # raw text, as for the ok fixtures above
+          notes = Sloplint::Engine.scan(example)
           expect(notes.map(&:rule) - overlaps.fetch(owner.id, [])).to eq([])
         end
       end

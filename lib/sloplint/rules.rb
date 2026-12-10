@@ -43,8 +43,9 @@ module Sloplint
   # part of the compound; an opening delimiter after a gap (an emphasis
   # marker, a backtick, a quote, a bracket) is not an end either, since it
   # opens the next word ("value *chain*", "fix `list`"). Every check
-  # blanks a code span to spaces, and the tail after it reads as the
-  # closer's; that is the blanking's cost, not this one's. A numbered list
+  # blanks a code span to spaces, so a run of two or more spaces after
+  # "value" or "fix" is a blanked span, not a gap, and ends nothing: the
+  # tail after it is not read as the closer's. A numbered list
   # item on the next line ends the closer like a bullet does. Prepositions
   # stay tails although "value at risk" and "value for money" name things;
   # a tail list is not the place to enumerate compounds. The
@@ -53,7 +54,7 @@ module Sloplint
   # blank line, still ends on the noun. The character classes are
   # Unicode-aware, so a non-breaking space is a space and an accented
   # letter is a letter.
-  WHOLE_CLOSERS = /point|game|thing|deal|story|ballgame|ball#{WRAP_GAP}+game|(?:value|fix)(?=[^[:word:][:space:]'’-]|#{WRAP_GAP}+(?:[^[:word:][:space:]*_`"'‘“(\[{~]|\d+[.)][ \t])|#{WRAP_GAP}*(?:\z|#{PARA_BREAK}|(?:of|to|for|in|on|at|with|here|there|behind|right|though|now|anyway|really|from|over|after|and|but|so|as|that|which|if|when|because|since|unless|until|once|while|where|i|we|you|he|she|it|they|the|a|an|this|these|those|every|any|my|our|your|his|her|their|its)\b))/i
+  WHOLE_CLOSERS = /point|game|thing|deal|story|ballgame|ball#{WRAP_GAP}+game|(?:value|fix)(?![ \t\u00A0]{2})(?=[^[:word:][:space:]'’-]|#{WRAP_GAP}+(?:[^[:word:][:space:]*_`"'‘“(\[{~]|\d+[.)][ \t])|#{WRAP_GAP}*(?:\z|#{PARA_BREAK}|(?:of|to|for|in|on|at|with|here|there|behind|right|though|now|anyway|really|from|over|after|and|but|so|as|that|which|if|when|because|since|unless|until|once|while|where|i|we|you|he|she|it|they|the|a|an|this|these|those|every|any|my|our|your|his|her|their|its)\b))/i
 
   # Nouns that only ever name the writer's own construction -- never a
   # concrete object, a person, or an idiom -- and that all four of
@@ -946,7 +947,7 @@ module Sloplint
       # Widened from that|this|it|the+word, which both missed the bare abstract
       # object ("sit with uncertainty") and flagged "sit with the baby".
       pattern: /\bsit\s+with\s+(?:that|this|it)\b
-                |(?:\A|[.!?]\s+|\n\s*\n)\s*(?:but\s+|and\s+|now\s+|so\s+|just\s+)?
+                |(?>(?:\A|[.!?]\s+|(?<!\s)[ \t]*\n\s*\n)\s*)(?:but\s+|and\s+|now\s+|so\s+|just\s+)?
                  sit\s+with\s+\S/ix,
       message: '"Sit with that/the discomfort" is therapized LLM filler.',
       suggestion: "Cut it, or say what you actually want the reader to do.",
@@ -977,7 +978,7 @@ module Sloplint
       # different construction, not the tell. Everything AFTER that/this is
       # unconstrained on purpose, which does flag the concrete-object
       # imperative ("Hold on to that rope") -- accepted, hence warning.
-      pattern: /(?:\A|[.!?]\s+|\n\s*\n)\s*(?:but\s+|and\s+|now\s+|so\s+)?hold\s+(?:on\s+to|onto)\s+(?:that|this)\b/i,
+      pattern: /(?>(?:\A|[.!?]\s+|(?<!\s)[ \t]*\n\s*\n)\s*)(?:but\s+|and\s+|now\s+|so\s+)?hold\s+(?:on\s+to|onto)\s+(?:that|this)\b/i,
       message: '"Hold onto that…" is a stock LLM attention cue.',
       suggestion: "Cut it; if the detail matters, use it where it matters.",
       examples_bad: [
@@ -1361,7 +1362,7 @@ module Sloplint
       # "simply", "clearly", "directly", "straight" and "up front" are all
       # left out of this branch. "To put it bluntly" is likewise safe: the
       # anchor puts "To" where the verb has to be, so it never matches.
-      pattern: /(?:\A|[.!?]\s+|\n\s*\n)\s*
+      pattern: /(?>(?:\A|[.!?]\s+|(?<!\s)[ \t]*\n\s*\n)\s*)
                 (?:(?:it'?s\s+|that'?s\s+)?
                    (?:worth|better|best|easier|simpler|fairer|clearer)\s+
                    (?:saying|stating|putting|naming|flagging|separating|said|stated|put
@@ -1908,7 +1909,7 @@ module Sloplint
       category: "closer",
       severity: "warning",
       confidence: "high",
-      pattern: /(?:\A|[.!?]\s+|\n\s*\n)\s*(?:that|this)(?:'s| is)\s+how\b/i,
+      pattern: /(?>(?:\A|[.!?]\s+|(?<!\s)[ \t]*\n\s*\n)\s*)(?:that|this)(?:'s| is)\s+how\b/i,
       message: '"That\'s how…" opening a sentence is a stock LLM aphorism closer.',
       suggestion: "Cut the closer, or replace it with the concrete result you mean.",
       examples_bad: ["That's how a review system compounds instead of drifting."],
@@ -1926,7 +1927,7 @@ module Sloplint
       category: "self-rating",
       severity: "warning",
       confidence: "high",
-      pattern: /(?:\A|[.!?]\s+|\n\s*\n)\s*(?:here'?s\s+)?the\s+(?:loop|pattern|trick|lesson|takeaway|playbook|framing|insight|kicker)\b[^.!?\n]{0,60}:/i,
+      pattern: /(?>(?:\A|[.!?]\s+|(?<!\s)[ \t]*\n\s*\n)\s*)(?:here'?s\s+)?the\s+(?:loop|pattern|trick|lesson|takeaway|playbook|framing|insight|kicker)\b[^.!?\n]{0,60}:/i,
       message: "Colon-led takeaway label announces the lesson before making it.",
       suggestion: "Give the observation first; let the reader decide it's the takeaway.",
       examples_bad: ["The loop I'd copy: file the incident, then fix the reviewer."],
@@ -1959,7 +1960,7 @@ module Sloplint
       # not take "they": without a demonstrative in front, "what they don't
       # realize is" refers to the people the story is about, and narrative
       # says it. Read across 8.7 MB of RAID that was the one human hit.
-      pattern: /(?:\A|[.!?]\s+|\n\s*\n|:\s+)\s*
+      pattern: /(?>(?:\A|[.!?]\s+|(?<!\s)[ \t]*\n\s*\n|:\s+)\s*)
                 (?:(?<demo>(?:\w+,?\s+)?(?:here'?s|here\s+is|this\s+is)\s+)|(?-i:(?=[A-Z])))
                 (?:what|the\s+(?:part|thing|bit|secret))\s+
                 (?:nobody|no[-\s]?one|most\s+\w+(?:\s+\w+)?|few\s+people|hardly\s+anyone|almost\s+(?:nobody|no[-\s]?one)|people|(?(<demo>)they|(?!)))\s+
@@ -2132,7 +2133,7 @@ module Sloplint
       # The clause-final guard is what separates the closer from an ordinary
       # sentence that happens to start the same way -- "This is the bet we
       # placed in March" keeps going, and so is not the move.
-      pattern: /(?:\A|[.!?]\s+|\n\s*\n)\s*(?:and\s+|so\s+|but\s+)?
+      pattern: /(?>(?:\A|[.!?]\s+|(?<!\s)[ \t]*\n\s*\n)\s*)(?:and\s+|so\s+|but\s+)?
                  (?:that|this)(?:'s|’s|\s+is)\s+the\s+(?:tension|bet)
                  \s*(?:[.!?:;—]|\z)/ix,
       message: '"That\'s the tension/bet." names the shape instead of the thing.',
@@ -2216,7 +2217,7 @@ module Sloplint
       # sentence-initial -- "notice what X did there" and the bare "read that
       # again". The bare imperative without the "there" frame is the quieter
       # half and lives in notice-what, at info.
-      pattern: /(?:\A|[.!?]\s+|\n\s*\n)\s*
+      pattern: /(?>(?:\A|[.!?]\s+|(?<!\s)[ \t]*\n\s*\n)\s*)
                 (?:notice\s+what\b[^.!?\n]{0,40}\b(?:did|does|just\s+did)\s+there\b
                   |read\s+that\s+again\b)/ix,
       message: '"Notice what it did there" points at the writing, not the world.',
@@ -2249,7 +2250,7 @@ module Sloplint
       #
       # "how" is left out. "Notice how" draws ten times the volume and half
       # of it is the imperative -- that is ordinary argument, not a tell.
-      pattern: /(?:\A|[.!?]\s+|\n\s*\n)\s*notice\s+what\b
+      pattern: /(?>(?:\A|[.!?]\s+|(?<!\s)[ \t]*\n\s*\n)\s*)notice\s+what\b
                 (?![^.!?\n]{0,40}\b(?:did|does|just\s+did)\s+there\b)/ix,
       message: '"Notice what…" tells the reader to look instead of showing them.',
       suggestion: "Point at the thing itself, or cut the instruction.",
@@ -2561,7 +2562,7 @@ module Sloplint
       # bare "that's fine" is a reply people write constantly. The match must
       # open a sentence and close it, so the concessive clause -- "and that's
       # fine, but the cost is real" -- never matches.
-      pattern: /(?:\A|[.!?]\s+|\n\s*\n)\s*and\s+that['’]?s\s+(?:fine|okay|ok)\s*[.!]/i,
+      pattern: /(?>(?:\A|[.!?]\s+|(?<!\s)[ \t]*\n\s*\n)\s*)and\s+that['’]?s\s+(?:fine|okay|ok)\s*[.!]/i,
       message: '"And that\'s fine." grants permission nobody asked for.',
       suggestion: "Cut the closer, or say who objected and why they're wrong.",
       examples_bad: [

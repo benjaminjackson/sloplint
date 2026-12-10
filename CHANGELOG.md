@@ -255,6 +255,12 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   `Engine.scan` and `Split.paragraphs` and `Split.headings` now default to
   `markdown: true`, so a library caller and `script/probe-raid` skip code
   too; pass `markdown: false` for the old reading.
+  A blanked code block is one long run of spaces, so the nine rules that
+  open at a sentence or paragraph start (`cataphoric-teaser`,
+  `sit-with-that` and seven more) now open only at the start of such a run;
+  `cataphoric-teaser` hung on a large code block before. `thats-the-whole`
+  no longer reads the words after a blanked code span as part of "value"
+  or "fix" ("That's the whole fix `list` for the release.").
 
 ## [0.11.0] - 2026-11-23
 
