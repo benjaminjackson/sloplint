@@ -230,6 +230,16 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## sloplint
 
+## [Unreleased]
+
+### Changed
+
+- `rule-of-three` stays at `low` confidence, off by default, but for a new
+  reason. Its hits were read for fairness in 101,604 words of gem READMEs:
+  17 hits, 1 that a reader would cut. Most hits are concrete example lists
+  (`(bolts, nuts, etc.)`), list items or code. The SPEC entry, README and
+  rationale now give that reading, not "people write it too".
+
 ## [0.11.0] - 2026-11-23
 
 ### Added

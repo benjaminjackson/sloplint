@@ -3167,7 +3167,8 @@ module Sloplint
         "Pack tents, fly-sheets, pegs, and rope.",
         "Load the van with crates,\n    ladders, buckets, and brooms."
       ],
-      rationale: "Rule-of-three endings are a model habit, but humans use them too — off by default. " \
+      rationale: "Rule-of-three endings are a model habit, but in reference docs nearly every hit is a " \
+                 "concrete example list a reader would keep (1 of 17 fair), so it is off by default. " \
                  "The closing two items must be single words; a triad of phrases is three ordinary " \
                  "list items to a regex, so those are left unflagged rather than guessed at. The last " \
                  "three words of a longer series are not a triad and are left alone too."
