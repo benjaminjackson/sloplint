@@ -305,7 +305,8 @@ five `low` rules are the ones that stay out of the default run; `--strict`,
 or naming one by its own id, turns them on. A rule is on by default when
 more than half of the hits read in the engineering register (READMEs, design
 documents, incident reports, reference documentation) are fair, meaning a
-reader would cut or rewrite the flagged text, whoever wrote it. A rule's entry
+reader would cut or rewrite the flagged text, whoever wrote it. Fewer than five
+hits read is too few to decide, and the rule stays as it is. A rule's entry
 records how many hits were read and how many were fair. The catalog below tags
 each rule's confidence, not its severity.
 

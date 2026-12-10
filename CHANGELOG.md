@@ -249,6 +249,10 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- The default-run gate in `docs/SPEC.md`, `docs/JUDGE.md` and the README
+  now has a minimum: fewer than five hits read in the engineering register
+  is too few to decide, and the rule stays as it is. The gate covers the
+  judge rules too.
 - `rule-of-three` now runs by default, at `medium` confidence and `info`
   severity. Its note is a prompt, not a verdict: the reader keeps a triplet
   that names three real things and rewrites one whose third item is there

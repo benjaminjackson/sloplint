@@ -277,7 +277,7 @@ The two move independently: `rich-tapestry`, `thats-the-whole` and `cleanest-x` 
 
 Some tells come in a confident form and an ambiguous one, and those ship as a pair rather than as one rule stretched over both. `no-x-no-y` wants the comma chain a writer clearly wrote; `no-x-no-y-frag` takes the same cadence built from sentence fragments, which ordinary prose also produces, so it ships at `medium` confidence. Same with `not-just-x-but-y` and `not-x-but-y`, and with `notice-what-there` and `notice-what`. The quiet half still deserves a note, since an agent that reads the rationale can judge for itself, but it should not carry the same weight as the half I'm sure about. `and-nothing-else` and `nothing-else-frag` are also a pair, and both sit at `high`. The fragment half carries a capital letter and a whole-sentence requirement which the comma half lacks, so it is the narrower of the two rather than the quieter one.
 
-The `low` rules are **off by default**, because not more than half of the hits read in the engineering register (READMEs, design documents, incident reports, reference documentation) were fair:
+The `low` rules are **off by default**, because not more than half of the hits read in the engineering register (READMEs, design documents, incident reports, reference documentation) were fair. Fewer than five hits read is too few to decide, and a rule then stays as it is:
 
 - `genuinely` flags every occurrence of the word. As an intensifier it rates the writer's sincerity, but it still does real work when it draws a contrast, and nothing in the sentence separates the two.
 - `epistrophe` flags two clauses ending on the same phrase: a named figure careful writers use on purpose, and one ordinary prose produces by reusing a phrase.
