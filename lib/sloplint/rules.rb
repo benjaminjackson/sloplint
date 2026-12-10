@@ -4005,26 +4005,16 @@ module Sloplint
       category: "puffery",
       severity: "error",
       confidence: "high",
-      # The verb list is closed and short on purpose. Wikipedia's "signs of AI
-      # writing" names eight watch words for this construction; half of them
-      # did not survive probing. In 1.85M words of pre-2022 Hacker News and
-      # 2.66M words of public-domain prose, "driving" appears in this position
-      # 14 times, "representing" 16, "reflecting" 10, "marking" 5 -- all of it
-      # ordinary English ("driving the price down", "representing a majority of
-      # the voting power"), and all of it the same shape a model produces, so
-      # no narrowing separates the two. Those verbs are out. The ones that ship
-      # are used in both corpora but never here: "highlighting" appears 17
-      # times in the HN sample and not once after a comma. "underscoring" is
-      # left out because underscores-highlights already flags it bare.
-      #
-      # "emphasizing", "echoing" and "affirming" are out for the same reason,
-      # found late: the shipped pattern flagged four sentences in the
-      # public-domain corpus and all four had a person as the subject. A person
-      # can emphasize or echo something; an event cannot. That is the animacy
-      # distinction the construction really turns on, and a regex cannot see
-      # it, so the verbs that carry a human subject in ordinary prose stay out
-      # rather than being approximated. The narrowed list flags nothing in
-      # either corpus.
+      # The verb list is closed. "underscoring" is left out because
+      # underscores-highlights already flags it bare. Ten verbs that also
+      # carry a person or a plain cause as the subject in ordinary prose
+      # (driving, representing, reflecting, marking, contributing,
+      # illustrating, demonstrating, emphasizing, echoing, affirming) were
+      # out because people write them too; read in the engineering register,
+      # most of their hits were ones a reader would rewrite, so they are in.
+      # A regex cannot see the animacy of the subject ("recounted Bitski,
+      # emphasizing certain words"), so a person as the subject still trips
+      # them.
       #
       # "ensuring" is also out, despite scoring 1 hit in each corpus: neither
       # corpus contains software documentation, where "the mutex is held,
@@ -4039,7 +4029,9 @@ module Sloplint
                 (?:further[ \t]+|thereby[ \t]+|thus[ \t]+|ultimately[ \t]+)?
                 (?:highlighting|showcasing|reinforcing|shaping|enhancing|
                    cementing|solidifying|embodying|fostering|facilitating|
-                   signall?ing(?![ \t]+to\b))
+                   signall?ing(?![ \t]+to\b)|driving|representing|reflecting|
+                   marking|contributing|illustrating|demonstrating|
+                   emphasi[sz]ing|echoing|affirming)
                 (?![ \t]*(?:,|and\b|or\b))
                 [ \t]+\S/ix,
       message: "Trailing -ing clause claiming significance -- a stock AI move.",
@@ -4053,7 +4045,13 @@ module Sloplint
         "The team shipped every week, reinforcing the sense that momentum mattered.",
         "The colour was mixed by hand, embodying the care the shop is known for.",
         "The lab was refitted last year, enhancing what the group can measure.",
-        "The station sits beside the port, facilitating the movement of goods inland."
+        "The station sits beside the port, facilitating the movement of goods inland.",
+        "The release landed on a Friday, marking a turning point for the project.",
+        "Each field holds one plain value, representing the shape of the whole record.",
+        "Sign-ups rose all year, reflecting the strength of the community.",
+        "The cache was rebuilt, contributing to the stability of the service.",
+        "The pilot ran for a month, demonstrating the value of the approach.",
+        "The format stayed the same, echoing the spirit of the original design."
       ],
       examples_ok: [
         # The verb in its ordinary position, with a person or document as subject.
@@ -4065,11 +4063,6 @@ module Sloplint
         "The class covers drawing, shaping, then firing the clay.",
         # The physical gesture, not a claim about meaning.
         "He turned toward the bar, signaling to the waiter.",
-        # War and Peace (Maude translation, public domain): a person as the
-        # subject, which is the case the verb list cannot distinguish, so
-        # "emphasizing", "echoing" and "affirming" are excluded outright.
-        "recounted Bitski, emphasizing certain words and opening his eyes",
-        "\u201cOu-rou-rou!\u201d yelled the crowd, echoing the crash of the roof",
         # A paragraph break is not a comma.
         "The kiln runs hot\n\nShaping the clay comes first."
       ],

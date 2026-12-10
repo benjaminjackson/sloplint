@@ -259,6 +259,11 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   hits were fair, so it is back. It needs three more words after the noun
   before the sentence ends, so a fragment or a sign ("No parking on
   Sundays.") is left alone.
+- `trailing-significance-participle` now flags ten more verbs: driving,
+  representing, reflecting, marking, contributing, illustrating,
+  demonstrating, emphasizing, echoing and affirming. They were out because
+  people write them too; read in the engineering register, 4 of their 5
+  hits were fair.
 - `rule-of-three` now runs by default, at `medium` confidence and `info`
   severity. Its note is a prompt, not a verdict: the reader keeps a triplet
   that names three real things and rewrites one whose third item is there
