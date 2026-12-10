@@ -20,11 +20,10 @@ RSpec.describe "Sloplint::RULES" do
 
   # Severity is what the construct costs the prose; confidence is how likely a
   # match is a false positive. Only the low-confidence rules stay out of the
-  # default run, so pin exactly which four they are.
-  it "keeps the low-confidence set to the four rules that earn it" do
+  # default run, so pin exactly which three they are.
+  it "keeps the low-confidence set to the three rules that earn it" do
     low = Sloplint::RULES.select { |r| r.confidence == "low" }.map(&:id)
-    expect(low).to contain_exactly("epistrophe", "phrase-echo", "genuinely",
-                                   "trailing-restatement")
+    expect(low).to contain_exactly("phrase-echo", "genuinely", "trailing-restatement")
   end
 
   # Every category names a rhetorical move, and the split is what the whole
@@ -180,9 +179,8 @@ RSpec.describe "Sloplint::RULES" do
     # exclusion is by definition text most-honest-x owns. is-the-whole-x
     # yields "that/this" subjects to thats-the-whole and "entire" to
     # is-the-entire, so the fixtures pinning those yields are text the two
-    # older rules own. epistrophe is off by default precisely because it
-    # fires on deliberate human rhetoric, and the Federalist sentence
-    # not-just-x-but-y pins is one. Only these five.
+    # older rules own. epistrophe fires on deliberate human rhetoric too,
+    # and the Federalist sentence not-just-x-but-y pins is one. Only these five.
     overlaps = {
       "em-dash-overuse" => %w[em-dash],
       "notice-what-there" => %w[notice-what],

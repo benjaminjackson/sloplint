@@ -269,6 +269,9 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   hits were fair.
 - `genuinely` stays off by default, for a new reason: it made no hits in
   407,875 words of the engineering register, too few to decide.
+- `epistrophe` now runs by default, at `medium` confidence. Read in the
+  engineering register, 11 of 20 hits were fair, just over half. Severity
+  stays `info`.
 - `rule-of-three` now runs by default, at `medium` confidence and `info`
   severity. Its note is a prompt, not a verdict: the reader keeps a triplet
   that names three real things and rewrites one whose third item is there

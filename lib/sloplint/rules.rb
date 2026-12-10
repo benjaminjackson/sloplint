@@ -336,7 +336,7 @@ module Sloplint
       id: "epistrophe",
       category: "cadence",
       severity: "info",
-      confidence: "low",
+      confidence: "medium",
       # Two clauses that end on the same two-word phrase, the second closing
       # the sentence: "built for one desk, and almost no job is done at one
       # desk." Two backreferences catch the repeat, one per word, so the
@@ -346,12 +346,11 @@ module Sloplint
       # second clause is five to sixty characters with no internal
       # punctuation, opening on a word, with whitespace runs capped at two
       # spaces (or a hard wrap with a small indent), so a code span or URL
-      # blanked before the scan cannot weld a false repeat. Off by default:
-      # this is a named figure that Emerson and Marcus Aurelius use on
-      # purpose, and on Hacker News most hits are ordinary phrase reuse
-      # ("what we said, not what the minutes say we said"), so the rate is
-      # above what an info rule should carry. Select it when a draft is
-      # suspected of leaning on it.
+      # blanked before the scan cannot weld a false repeat. On by default:
+      # read in the engineering register, just over half of its hits were
+      # ones a reader would rewrite. It is a named figure writers also use
+      # on purpose, and some hits are plain phrase reuse, so it sits at
+      # medium confidence and info.
       pattern: /\b((?!the\b|a\b|an\b)[\w'’-]+)(?:[ \t]|\r?\n(?!\s*\n)[ \t]{0,4})+([\w'’-]{4,}),(?:[ \t]{1,2}|\r?\n(?!\s*\n)[ \t]{0,4})(?:(?:and|but)(?:[ \t]|\r?\n(?!\s*\n)[ \t]{0,4})+)?
                 (?=\w)(?:[^.,;:!?\n\s]|(?<![ \t])[ \t]{1,2}(?![ \t])|\r?\n(?!\s*\n)[ \t]{0,4}){5,60}?\b\1(?:[ \t]|\r?\n(?!\s*\n)[ \t]{0,4})+\2[.!?]/ix,
       message: "Two clauses ending on the same phrase (epistrophe) read as AI cadence.",
@@ -379,10 +378,9 @@ module Sloplint
         "It was tuned for one desk, and                                   on one desk."
       ],
       rationale: "Ending consecutive clauses on the same phrase is a figure of emphasis, " \
-                 "and a model reaches for it whenever it wants a sentence to land. People " \
-                 "use it too, and much of what the pattern catches is plain phrase reuse, " \
-                 "which is why the rule is off by default; when selected, several in a " \
-                 "draft should be read as a warning."
+                 "and a model reaches for it whenever it wants a sentence to land. Some of " \
+                 "what the pattern catches is plain phrase reuse, so read the sentence " \
+                 "before rewriting it; several in a draft should be read as a warning."
     ),
     Rule.new(
       id: "phrase-echo",
