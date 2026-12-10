@@ -61,7 +61,7 @@ a specimen of slop, which is reason enough on its own.
 ## Prior art we're borrowing from
 
 - **proselint** — subcommand CLI (`check`, `version`, `dump-config`), `--output-format full|json|compact`, LSP-style diagnostics (line/column/severity/code/message), config file, clean exit codes. We copy this shape.
-- **vale** — markup-aware (skips code blocks, knows Markdown). We do a lighter version: optional `--markdown` to skip fenced code and inline code.
+- **vale** — markup-aware (skips code blocks, knows Markdown). We do a lighter version: every check skips fenced code and inline code.
 - **write-good / alex** — naive regex rules, one module per rule. We keep rules as data, not code, so they're trivial to add.
 - **Wikipedia's [Signs of AI writing](https://en.wikipedia.org/wiki/Wikipedia:Signs_of_AI_writing)** — the puffery category comes from its "words to watch" boxes, and its habit of grouping tells by the move they make rather than by word is the shape our categories follow.
 - **[slopwash.com](https://slopwash.com)'s anti-slop ruleset** — a prompt-shaped catalogue of AI writing tells, and the prompt for the review that produced the current chat-register rules. We take its method, not its inventory: its vocabulary list (delve, tapestry, "nestled in the heart of") is calibrated to 2023–24 model output and didn't survive probing against writing since, so none of it ships. One family did, the false-intimacy preamble behind `if-im-being-honest`.
@@ -146,7 +146,7 @@ global options:
 
 check options:
   paths ...            files to scan; "-" or no paths reads stdin
-  --markdown           skip fenced/inline code spans, HTML comments, and URLs
+  --markdown           still accepted; changes nothing (code is always skipped)
   --select IDS         only run these rules (comma-separated ids or categories)
   --ignore IDS         skip these rules
   --strict             run every rule, including the off-by-default ones;
@@ -157,7 +157,7 @@ check options:
 taken as a path, so `sloplint draft.md` and `sloplint -` both scan; a mistyped
 command therefore fails as a missing file. Bare `sloplint` with piped stdin
 also behaves as `sloplint check -`. This is the common agent path:
-`cat draft.md | sloplint check --markdown -o json -`.
+`cat draft.md | sloplint check -o json -`.
 
 Deliberately left out of v1 (add when a real need shows up, not before):
 `compact` output, `--min-severity`, `--max-notes`, color, `-q/--quiet`, and a
@@ -176,7 +176,7 @@ Four codes carry the contract. A crash just exits nonzero on its own.
 
 Empty or whitespace-only input is exit 2, like a mistyped rule id: a scan of
 nothing must not report as a clean scan. The text is tested before
-`--markdown` blanks code, HTML comments, and URLs, so a file that holds only a fenced code
+the check blanks code, HTML comments, and URLs, so a file that holds only a fenced code
 block still exits 0. Only when every source is empty.
 
 ## Note (the diagnostic object)
@@ -215,7 +215,7 @@ and token counts; see `docs/JUDGE.md` "Note".
   bare `excerpt` says nothing useful when the match is one word or a lone em
   dash. A match already 40 characters long carries its own context, so `context`
   returns it alone rather than padding it out further. The window is sliced from
-  the text as written, so `--markdown` still shows real code and URLs here even
+  the text as written, so it still shows real code and URLs here even
   though they were blanked before matching.
 - `count` present when the rule counts items (the "badge" in the examples).
 - `rationale` is the same text `sloplint explain` prints under `Why:` — why the
@@ -443,9 +443,10 @@ The mark itself.
 
 ## Markdown handling
 
-`--markdown` blanks out fenced code (```` ``` ````), inline code (`` ` ``), HTML
+Code is never linted. Every check blanks out fenced code (```` ``` ````), inline code (`` ` ``), HTML
 comments (`<!-- -->`), and URLs before scanning, replacing them with same-length whitespace so line/column
-stay correct. Off by default (plain-text mode) so it never silently eats prose.
+stay correct. `--markdown` is still accepted and changes nothing. `Engine.scan` keeps `markdown: false`
+as its default, so a caller of the library that wants plain-text mode still has it.
 
 ## Agent-first help text
 
@@ -456,7 +457,7 @@ This is a first-class requirement, not an afterthought.
 
   ```
   # Recommended for agents:
-  cat FILE | sloplint check --markdown -o json -
+  cat FILE | sloplint check -o json -
   # exit 0 = clean, 1 = notes found, >1 = error
   # each note: {path,line,column,severity,confidence,rule,category,message,excerpt,context,rationale,suggestion,count}
   # (count is present only for the rules that tally items)
@@ -484,7 +485,7 @@ RSpec (dev dependency), run via `rake spec`.
   (must produce 0). `rules_spec.rb` iterates the catalog and asserts both — a
   new rule without fixtures fails CI.
 - `cli_spec.rb` covers: exit codes (0/1/2), stdin path, `-o json` parses and
-  matches the schema, `--select`/`--ignore`, `--markdown` skips code.
+  matches the schema, `--select`/`--ignore`, code is skipped with or without `--markdown`.
 - A built-in slop fixture doubles as an integration example (known note count).
 
 ## Explicitly out of scope for v1
