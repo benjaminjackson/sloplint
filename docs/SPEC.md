@@ -11,20 +11,23 @@ an agent can act on without guessing.
 
 ## The one test for every rule
 
-A pattern earns a place in the catalog only if it **shows up constantly in AI
-writing and rarely in careful human writing.** That's the whole filter.
+The test has two halves, and they do different jobs. A rule exists when **a
+reader shown a flagged unit agrees it should go, whoever wrote it.** The flag
+has to be fair on its face, not fair because a model wrote it. Slop is bad
+writing, and a habit is not excused because people share it. How often people
+write the same thing, against how often models do, sets the rule's severity
+(`warning` or `info`). It is a note about the rule, not a reason to cut it,
+narrow it or turn it off.
 
-If a thoughtful human writer does it all the time too — passive voice, weak
-adverbs, comma splices, wordiness — it belongs in proselint or write-good, not
-here. sloplint is not a general prose linter and never tries to be. It hunts
-the specific fingerprints of a language model: the cadences, the puffery, the
-reflexive both-sidesing that a person almost never produces but an LLM produces
-by the paragraph.
+sloplint is still not a general prose linter. Passive voice, weak adverbs,
+comma splices and wordiness are proselint's and write-good's job. It hunts the
+cadences, the puffery and the reflexive both-sidesing that a model produces by
+the paragraph.
 
 Two payoffs from holding this line: a low false-positive rate (so an agent can
 trust a flag instead of second-guessing it), and no overlap with tools that
-already do general prose well. When a rule is borderline, ask the test again and
-cut it if the answer is soft.
+already do general prose well. When a rule is borderline, read its hits and ask
+whether a reader would cut them; cut the rule if the answer is soft.
 
 ## Provenance: what may be committed
 
@@ -299,8 +302,12 @@ almost every hit is the real tell, `medium` when ordinary prose makes the
 same shape often enough that an agent should read the rationale first, `low`
 when the pattern cannot separate the tell from the ordinary use at all. The
 five `low` rules are the ones that stay out of the default run; `--strict`,
-or naming one by its own id, turns them on. The catalog below tags each
-rule's confidence, not its severity.
+or naming one by its own id, turns them on. A rule is on by default when
+more than half of the hits read in the engineering register (READMEs, design
+documents, incident reports, reference documentation) are fair, meaning a
+reader would cut or rewrite the flagged text, whoever wrote it. A rule's entry
+records how many hits were read and how many were fair. The catalog below tags
+each rule's confidence, not its severity.
 
 ## Rule catalog (v1)
 
