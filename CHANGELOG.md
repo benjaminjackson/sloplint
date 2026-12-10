@@ -7,6 +7,9 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### [Unreleased]
 
+- `stated-stakes` now runs by default, at `medium` confidence. Read in the
+  engineering register, 13 of the 18 hits were fair, so the fair-hit gate
+  puts it on. Severity stays `info`.
 - Code is never linted. `sloplint-judge check` now blanks code, HTML
   comments and URLs, and drops front matter, indented code blocks and lone
   HTML or code-span lines, on every run, as `--markdown` used to. The flag
@@ -249,6 +252,34 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- The default-run gate in `docs/SPEC.md`, `docs/JUDGE.md` and the README
+  now has a minimum: fewer than five hits read in the engineering register
+  is too few to decide, and the rule stays as it is. The gate covers the
+  judge rules too.
+- `negative-subject` now also flags "No" and a common noun as the subject
+  of a clause ("No vendor holds a contract."). The frame was cut before
+  because people write it too; read in the engineering register, 14 of 21
+  hits were fair, so it is back. It needs three more words after the noun
+  before the sentence ends, so a fragment or a sign ("No parking on
+  Sundays.") is left alone.
+- `trailing-significance-participle` now flags ten more verbs: driving,
+  representing, reflecting, marking, contributing, illustrating,
+  demonstrating, emphasizing, echoing and affirming. They were out because
+  people write them too; read in the engineering register, 4 of their 5
+  hits were fair.
+- `genuinely` stays off by default, for a new reason: it made no hits in
+  407,875 words of the engineering register, too few to decide.
+- `epistrophe` now runs by default, at `medium` confidence. Read in the
+  engineering register, 11 of 20 hits were fair, just over half. Severity
+  stays `info`.
+- `phrase-echo` stays off by default, for a new reason: read in the
+  engineering register, it was judged unreliable there, because technical
+  documents repeat a three-word phrase on purpose to name a thing the same
+  way again.
+- `trailing-restatement` now runs by default, at `medium` confidence and
+  `info` severity (was `warning`). This is the maintainer's call, not the
+  fair-hit gate (12 of 35 hits were fair): the note is a prompt, and its
+  message says when to cut the tail and when to keep it.
 - `rule-of-three` now runs by default, at `medium` confidence and `info`
   severity. Its note is a prompt, not a verdict: the reader keeps a triplet
   that names three real things and rewrites one whose third item is there

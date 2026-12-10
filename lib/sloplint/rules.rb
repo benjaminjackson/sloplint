@@ -336,7 +336,7 @@ module Sloplint
       id: "epistrophe",
       category: "cadence",
       severity: "info",
-      confidence: "low",
+      confidence: "medium",
       # Two clauses that end on the same two-word phrase, the second closing
       # the sentence: "built for one desk, and almost no job is done at one
       # desk." Two backreferences catch the repeat, one per word, so the
@@ -346,12 +346,11 @@ module Sloplint
       # second clause is five to sixty characters with no internal
       # punctuation, opening on a word, with whitespace runs capped at two
       # spaces (or a hard wrap with a small indent), so a code span or URL
-      # blanked before the scan cannot weld a false repeat. Off by default:
-      # this is a named figure that Emerson and Marcus Aurelius use on
-      # purpose, and on Hacker News most hits are ordinary phrase reuse
-      # ("what we said, not what the minutes say we said"), so the rate is
-      # above what an info rule should carry. Select it when a draft is
-      # suspected of leaning on it.
+      # blanked before the scan cannot weld a false repeat. On by default:
+      # read in the engineering register, just over half of its hits were
+      # ones a reader would rewrite. It is a named figure writers also use
+      # on purpose, and some hits are plain phrase reuse, so it sits at
+      # medium confidence and info.
       pattern: /\b((?!the\b|a\b|an\b)[\w'’-]+)(?:[ \t]|\r?\n(?!\s*\n)[ \t]{0,4})+([\w'’-]{4,}),(?:[ \t]{1,2}|\r?\n(?!\s*\n)[ \t]{0,4})(?:(?:and|but)(?:[ \t]|\r?\n(?!\s*\n)[ \t]{0,4})+)?
                 (?=\w)(?:[^.,;:!?\n\s]|(?<![ \t])[ \t]{1,2}(?![ \t])|\r?\n(?!\s*\n)[ \t]{0,4}){5,60}?\b\1(?:[ \t]|\r?\n(?!\s*\n)[ \t]{0,4})+\2[.!?]/ix,
       message: "Two clauses ending on the same phrase (epistrophe) read as AI cadence.",
@@ -379,10 +378,9 @@ module Sloplint
         "It was tuned for one desk, and                                   on one desk."
       ],
       rationale: "Ending consecutive clauses on the same phrase is a figure of emphasis, " \
-                 "and a model reaches for it whenever it wants a sentence to land. People " \
-                 "use it too, and much of what the pattern catches is plain phrase reuse, " \
-                 "which is why the rule is off by default; when selected, several in a " \
-                 "draft should be read as a warning."
+                 "and a model reaches for it whenever it wants a sentence to land. Some of " \
+                 "what the pattern catches is plain phrase reuse, so read the sentence " \
+                 "before rewriting it; several in a draft should be read as a warning."
     ),
     Rule.new(
       id: "phrase-echo",
@@ -412,8 +410,11 @@ module Sloplint
       # self-repeat is deliberate, and "re-shared" is not "shared". One
       # backreference per word so either occurrence may be hard-wrapped.
       #
-      # Off by default: in reference prose the rate runs to thousands per
-      # million words, all of it terms of art and running epithets.
+      # Off by default, on the maintainer's reading of its hits in the
+      # engineering register: a technical document repeats a three-word
+      # phrase on purpose, so the reader sees a thing named the same way
+      # again, and the pattern cannot tell that from a phrase reused for
+      # no reason.
       pattern: /(?<![\p{Word}'’-])
                 (?=(?:[\w'’-]+(?:[ \t ]{1,2}|\r?\n(?![ \t ]*\r?\n)[ \t ]{0,4})){0,2}[a-z]{6,}(?![\w'’-]))
                 ([a-z][\w'’-]{3,})(?:[ \t ]{1,2}|\r?\n(?![ \t ]*\r?\n)[ \t ]{0,4})
@@ -2462,11 +2463,12 @@ module Sloplint
       category: "self-rating",
       severity: "info",
       confidence: "low",
-      # Off by default. There is no narrowing here: the word is ordinary
-      # English at every frequency we measured, and the difference between
+      # Off by default. There is no narrowing here: the difference between
       # the tell and the real use is whether a contrast exists in the
-      # surrounding argument, which no regex can see. Selectable when a
-      # writer wants every occurrence listed back to them.
+      # surrounding argument, which no regex can see. Read in the
+      # engineering register it made no hits at all, too few to decide
+      # whether it belongs in the default run, so it stays out. Selectable
+      # when a writer wants every occurrence listed back to them.
       pattern: /\bgenuinely\b/i,
       message: '"Genuinely" asserts sincerity instead of earning it (heuristic; high false-positive).',
       suggestion: "Cut the adverb. If the sentence needs it, the claim is doing the work.",
@@ -3402,30 +3404,32 @@ module Sloplint
       # lexical verb from any other word, so the narrowing has to come from
       # what surrounds the subject, not from the verb.
       #
-      # Two other frames were probed and cut, both for the same reason: a
-      # regex can't tell a report of a real, specific absence from the
-      # vague version the tell is aimed at.
-      #   - "No" plus a common noun carrying the role ("No vendor holds a
-      #     contract.") looked like the same kind of narrowing, but it is
-      #     indistinguishable from the ordinary way English negates a
-      #     subject -- "No installation is necessary.", "No magic is
-      #     involved.", "No exceptions are raised on HTTP timeouts." are
-      #     three hits from a 266k-word read of installed gems' READMEs,
-      #     all fair, none of them slop. On RAID it fired at or above the
-      #     model rate in every domain that had any hits at all.
-      #   - A bare pronoun with a prepositional phrase before the verb
-      #     ("Nobody on the on-call page owns the service.") looked
-      #     narrower, since the PP seemed to be dressing up a vague
-      #     subject. It isn't: "Nobody on the team has reviewed the
-      #     migration yet.", "Nothing in the runbook mentions this failure
-      #     mode." and "No one from the platform team joined the
-      #     postmortem." have the same shape and are exactly the opposite
-      #     of the tell -- a real, specific absence, with the PP naming the
-      #     scope. Nothing here can tell those apart from "Nobody on the
-      #     on-call page owns the service.", which has the identical shape.
-      # Neither frame has a structural narrowing left to try that does not
-      # become a word or exception list, so both ship cut rather than
-      # forced; the maintainer's cases may need a judge rule instead.
+      # A third frame is "No" plus a common noun carrying the role ("No
+      # vendor holds a contract."): capital "No" at a clause start (the
+      # frame-1 set, conjunctions included), then a lowercase word other
+      # than "one", with at least three more words before the sentence
+      # ends. A shorter run is usually a verbless fragment or a sign ("No
+      # answer.", "No milk either.", "No parking on Sundays."), not a
+      # clause with a subject; the count is structure, not a word list. It
+      # costs some fair hits ("No known failure modes."). It is held
+      # case-sensitive with (?-i:...), so a lowercase "no" inside a clause
+      # ("two real roots and no real numbers") is an object, not a
+      # subject, and stays out. Read in
+      # design documents, READMEs and reference documentation, most of its
+      # hits were ones a reader would rewrite to name what is missing.
+      #
+      # One other frame was probed and cut: a bare pronoun with a
+      # prepositional phrase before the verb ("Nobody on the on-call page
+      # owns the service.") looked narrower, since the PP seemed to be
+      # dressing up a vague subject. It isn't: "Nobody on the team has
+      # reviewed the migration yet.", "Nothing in the runbook mentions this
+      # failure mode." and "No one from the platform team joined the
+      # postmortem." have the same shape and are exactly the opposite of
+      # the tell -- a real, specific absence, with the PP naming the scope.
+      # Nothing here can tell those apart from "Nobody on the on-call page
+      # owns the service.", which has the identical shape, and there is no
+      # structural narrowing left to try that does not become a word or
+      # exception list, so it ships cut.
       #
       # A clause starts at the beginning of the text, at a full stop,
       # question mark, exclamation mark, semicolon or colon, or at a line
@@ -3482,8 +3486,11 @@ module Sloplint
                   (?:(?:does|do|did|has|have|had|is|are|was|were)[ \t]+not|(?:doesn|don|didn|hasn|haven|hadn|isn|aren|wasn|weren)['’]t)
                   (?>(?:[ \t]+[\w'’-]+){1,10})
                   (?:[.!?]|,[ \t]+(?:and|but|or|so|yet|nor)\b|[,;:])
+                |
+                (?:\A|(?<=[.;:!?\n])[ \t]*|\b(?:and|but|or|so|yet|nor)\b[ \t]+)\K(?:[*_]{1,2})?
+                  (?-i:\bNo[ \t]+(?!one\b)[a-z][\w\/-]*)(?=(?:[ \t]+[^\s.!?]+){3})
                 /ix,
-      message: '"Nothing/Nobody/No one" as the subject names no one and nothing specific.',
+      message: '"Nothing/Nobody/No one/No X" as the subject names no one and nothing specific.',
       suggestion: "Name the specific thing that is missing, or who is responsible for it.",
       examples_bad: [
         "Nothing is deployed and nothing is queued.",
@@ -3494,7 +3501,10 @@ module Sloplint
         # A longer relative-clause tail than three words.
         "One rule holds every release: nothing ships that does not pass the full suite first.",
         # A markdown emphasis marker opening the sentence.
-        "*Nothing is queued and nothing is running on the batch cluster tonight."
+        "*Nothing is queued and nothing is running on the batch cluster tonight.",
+        # "No" plus a common noun as the subject.
+        "No vendor holds a contract.",
+        "The rollout went out on Tuesday. No regressions were reported by the canary."
       ],
       examples_ok: [
         # The bare pronoun and a plain verb, with neither of the two frames.
@@ -3509,12 +3519,18 @@ module Sloplint
         "The team reviewed the proposal and nothing else mattered.",
         # "and" joining two noun phrases inside one clause ("has two real
         # roots and no real numbers"), not opening a second clause -- the
-        # conjunction clause-start is frame 1's alone. Also pins the cut
-        # "No" + noun frame: this stays quiet without it.
+        # conjunction clause-start is frame 1's alone, and the "No" + noun
+        # frame wants a capital "No", so a lowercase object stays quiet.
         "The equation has two real roots and no real numbers outside that range.",
-        # The cut "No" + noun frame's own shape, left quiet on purpose: a
-        # determiner and a common noun, not one of the pronouns.
-        "No vendor holds a contract.",
+        # "No" + noun needs a clause start: mid-clause it is an object.
+        "Set the flag to No to skip the check.",
+        # "No" as an answer, followed by a comma, and "No one" are not the frame.
+        "No, the cache is not shared.",
+        # A "No" + noun fragment or sign, under three more words before the
+        # sentence ends.
+        "No answer.",
+        "There was no bread. No milk either.",
+        "No parking on Sundays.",
         # The cut PP frame's shape: a real, specific absence, the
         # prepositional phrase naming the scope, not a vague subject
         # dressed up to look concrete. The maintainer's own examples.
@@ -3523,6 +3539,7 @@ module Sloplint
         "No one from the platform team joined the postmortem."
       ],
       rationale: "A negative pronoun standing as the subject names nothing specific, and a " \
+                 "'No' with a noun says what is absent without saying what is there instead. A " \
                  "sentence built to look concrete around it -- a paired clause, a negated " \
                  "relative clause -- reads as if it said something when the subject still " \
                  "names no one and nothing. Bare 'Nothing happened' is ordinary prose and is " \
@@ -3990,26 +4007,16 @@ module Sloplint
       category: "puffery",
       severity: "error",
       confidence: "high",
-      # The verb list is closed and short on purpose. Wikipedia's "signs of AI
-      # writing" names eight watch words for this construction; half of them
-      # did not survive probing. In 1.85M words of pre-2022 Hacker News and
-      # 2.66M words of public-domain prose, "driving" appears in this position
-      # 14 times, "representing" 16, "reflecting" 10, "marking" 5 -- all of it
-      # ordinary English ("driving the price down", "representing a majority of
-      # the voting power"), and all of it the same shape a model produces, so
-      # no narrowing separates the two. Those verbs are out. The ones that ship
-      # are used in both corpora but never here: "highlighting" appears 17
-      # times in the HN sample and not once after a comma. "underscoring" is
-      # left out because underscores-highlights already flags it bare.
-      #
-      # "emphasizing", "echoing" and "affirming" are out for the same reason,
-      # found late: the shipped pattern flagged four sentences in the
-      # public-domain corpus and all four had a person as the subject. A person
-      # can emphasize or echo something; an event cannot. That is the animacy
-      # distinction the construction really turns on, and a regex cannot see
-      # it, so the verbs that carry a human subject in ordinary prose stay out
-      # rather than being approximated. The narrowed list flags nothing in
-      # either corpus.
+      # The verb list is closed. "underscoring" is left out because
+      # underscores-highlights already flags it bare. Ten verbs that also
+      # carry a person or a plain cause as the subject in ordinary prose
+      # (driving, representing, reflecting, marking, contributing,
+      # illustrating, demonstrating, emphasizing, echoing, affirming) were
+      # out because people write them too; read in the engineering register,
+      # most of their hits were ones a reader would rewrite, so they are in.
+      # A regex cannot see the animacy of the subject ("recounted Bitski,
+      # emphasizing certain words"), so a person as the subject still trips
+      # them.
       #
       # "ensuring" is also out, despite scoring 1 hit in each corpus: neither
       # corpus contains software documentation, where "the mutex is held,
@@ -4024,7 +4031,9 @@ module Sloplint
                 (?:further[ \t]+|thereby[ \t]+|thus[ \t]+|ultimately[ \t]+)?
                 (?:highlighting|showcasing|reinforcing|shaping|enhancing|
                    cementing|solidifying|embodying|fostering|facilitating|
-                   signall?ing(?![ \t]+to\b))
+                   signall?ing(?![ \t]+to\b)|driving|representing|reflecting|
+                   marking|contributing|illustrating|demonstrating|
+                   emphasi[sz]ing|echoing|affirming)
                 (?![ \t]*(?:,|and\b|or\b))
                 [ \t]+\S/ix,
       message: "Trailing -ing clause claiming significance -- a stock AI move.",
@@ -4038,7 +4047,13 @@ module Sloplint
         "The team shipped every week, reinforcing the sense that momentum mattered.",
         "The colour was mixed by hand, embodying the care the shop is known for.",
         "The lab was refitted last year, enhancing what the group can measure.",
-        "The station sits beside the port, facilitating the movement of goods inland."
+        "The station sits beside the port, facilitating the movement of goods inland.",
+        "The release landed on a Friday, marking a turning point for the project.",
+        "Each field holds one plain value, representing the shape of the whole record.",
+        "Sign-ups rose all year, reflecting the strength of the community.",
+        "The cache was rebuilt, contributing to the stability of the service.",
+        "The pilot ran for a month, demonstrating the value of the approach.",
+        "The format stayed the same, echoing the spirit of the original design."
       ],
       examples_ok: [
         # The verb in its ordinary position, with a person or document as subject.
@@ -4050,11 +4065,6 @@ module Sloplint
         "The class covers drawing, shaping, then firing the clay.",
         # The physical gesture, not a claim about meaning.
         "He turned toward the bar, signaling to the waiter.",
-        # War and Peace (Maude translation, public domain): a person as the
-        # subject, which is the case the verb list cannot distinguish, so
-        # "emphasizing", "echoing" and "affirming" are excluded outright.
-        "recounted Bitski, emphasizing certain words and opening his eyes",
-        "\u201cOu-rou-rou!\u201d yelled the crowd, echoing the crash of the roof",
         # A paragraph break is not a comma.
         "The kiln runs hot\n\nShaping the clay comes first."
       ],
@@ -4067,13 +4077,14 @@ module Sloplint
     Rule.new(
       id: "trailing-restatement",
       category: "closer",
-      severity: "warning",
-      confidence: "low",
+      severity: "info",
+      confidence: "medium",
       # The restating tail: "…, which means working through the process
       # rather than around it". A regex sees the connective and not whether
       # the tail says the head again, and the sentence that prompted the rule
       # shares no content words between the two, so no overlap test reaches
-      # it either. Hence off by default.
+      # it either. It runs by default by the maintainer's decision, not the
+      # fair-hit gate, as a prompt: the reader judges each tail.
       #
       # Three connectives, and four participle frames that make the same
       # move. Nothing before the comma is inspected: a gloss ("_ma_, which
@@ -4101,8 +4112,10 @@ module Sloplint
                   |allowing#{WRAP_GAP}+(?:it|them|us|you)#{WRAP_GAP}+to\b
                   |giving#{WRAP_GAP}+(?:them|us|you)#{WRAP_GAP}+(?:more|less|time|room)\b
                   |leaving#{WRAP_GAP}+(?:them|us|you)#{WRAP_GAP}+with(?:out)?\b)/ix,
-      message: "Trailing clause that says the sentence again, or hangs a result off it.",
-      suggestion: "Cut the tail, or if it states a real consequence, make it its own sentence.",
+      message: "A tail that may only say the sentence again. Cut it if it restates the first " \
+               "part or states the obvious; keep it if it gives a consequence, a cost, a number " \
+               "or a definition.",
+      suggestion: "If the tail stays, consider giving it its own sentence with a subject.",
       examples_bad: [
         "We moved the checks into the build step, which means the errors show up before anyone opens a review.",
         "The new queue drains in order, which is to say nothing jumps ahead of an older job.",
@@ -4151,10 +4164,12 @@ module Sloplint
         # A paragraph break is not a comma.
         "The checks moved into the build step\n\nWhich means the errors show up first."
       ],
-      rationale: "The tail after the connective says the head again in other words, and a " \
-                 "model adds one whenever a sentence feels short of a point. Careful writers " \
-                 "use the same connective to state a consequence, and the pattern cannot " \
-                 "tell the two apart, so the rule is off by default."
+      rationale: "The tail after the connective may say the head again in other words, or " \
+                 "state a real consequence. The connective is visible and the restatement is " \
+                 "not, so the rule cannot tell the two apart; it runs at info as a prompt, and " \
+                 "the reader decides. In READMEs and design documents most hits restated the " \
+                 "head (12 of 16); in reference documentation and incident reports none did " \
+                 "(0 of 19)."
     ),
     Rule.new(
       id: "vague-attribution",
