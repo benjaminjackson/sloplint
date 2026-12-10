@@ -7,6 +7,12 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### [Unreleased]
 
+- Code is never linted. `sloplint-judge check` now blanks code, HTML
+  comments and URLs, and drops front matter, indented code blocks and lone
+  HTML or code-span lines, on every run, as `--markdown` used to. The flag
+  is still accepted and changes nothing. `Judge::Engine.scan` now defaults
+  to `markdown: true` too, so `script/calibrate` and `script/score-labels`
+  skip code; pass `markdown: false` for the old reading.
 - `docs/SPEC.md`, `docs/JUDGE.md` and `CLAUDE.md` now state one gate for
   every rule. A rule exists when a reader shown a flagged unit agrees it
   should go, whoever wrote it. It is on by default when more than half of
@@ -238,6 +244,23 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   command is refused with exit 2.
 
 ## sloplint
+
+## [Unreleased]
+
+### Changed
+
+- Code is never linted. `sloplint check`, with or without `--judge`, now
+  blanks fenced code, inline code, HTML comments and URLs on every run, as
+  `--markdown` used to. The flag is still accepted and changes nothing.
+  `Engine.scan` and `Split.paragraphs` and `Split.headings` now default to
+  `markdown: true`, so a library caller and `script/probe-raid` skip code
+  too; pass `markdown: false` for the old reading.
+  A blanked code block is one long run of spaces, so the nine rules that
+  open at a sentence or paragraph start (`cataphoric-teaser`,
+  `sit-with-that` and seven more) now open only at the start of such a run;
+  `cataphoric-teaser` hung on a large code block before. `thats-the-whole`
+  no longer reads the words after a blanked code span as part of "value"
+  or "fix" ("That's the whole fix `list` for the release.").
 
 ## [0.11.0] - 2026-11-23
 

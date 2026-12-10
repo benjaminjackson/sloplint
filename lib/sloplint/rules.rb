@@ -42,9 +42,10 @@ module Sloplint
   # apostrophe ends the closer only after a gap, since with no gap it is
   # part of the compound; an opening delimiter after a gap (an emphasis
   # marker, a backtick, a quote, a bracket) is not an end either, since it
-  # opens the next word ("value *chain*", "fix `list`"). Under --markdown
-  # a code span is blanked to spaces and the tail after it reads as the
-  # closer's; that is the blanking's cost, not this one's. A numbered list
+  # opens the next word ("value *chain*", "fix `list`"). Every check
+  # blanks a code span to spaces, so a run of two or more spaces after
+  # "value" or "fix" is a blanked span, not a gap, and ends nothing: the
+  # tail after it is not read as the closer's. A numbered list
   # item on the next line ends the closer like a bullet does. Prepositions
   # stay tails although "value at risk" and "value for money" name things;
   # a tail list is not the place to enumerate compounds. The
@@ -53,7 +54,7 @@ module Sloplint
   # blank line, still ends on the noun. The character classes are
   # Unicode-aware, so a non-breaking space is a space and an accented
   # letter is a letter.
-  WHOLE_CLOSERS = /point|game|thing|deal|story|ballgame|ball#{WRAP_GAP}+game|(?:value|fix)(?=[^[:word:][:space:]'’-]|#{WRAP_GAP}+(?:[^[:word:][:space:]*_`"'‘“(\[{~]|\d+[.)][ \t])|#{WRAP_GAP}*(?:\z|#{PARA_BREAK}|(?:of|to|for|in|on|at|with|here|there|behind|right|though|now|anyway|really|from|over|after|and|but|so|as|that|which|if|when|because|since|unless|until|once|while|where|i|we|you|he|she|it|they|the|a|an|this|these|those|every|any|my|our|your|his|her|their|its)\b))/i
+  WHOLE_CLOSERS = /point|game|thing|deal|story|ballgame|ball#{WRAP_GAP}+game|(?:value|fix)(?![ \t\u00A0]{2})(?=[^[:word:][:space:]'’-]|#{WRAP_GAP}+(?:[^[:word:][:space:]*_`"'‘“(\[{~]|\d+[.)][ \t])|#{WRAP_GAP}*(?:\z|#{PARA_BREAK}|(?:of|to|for|in|on|at|with|here|there|behind|right|though|now|anyway|really|from|over|after|and|but|so|as|that|which|if|when|because|since|unless|until|once|while|where|i|we|you|he|she|it|they|the|a|an|this|these|those|every|any|my|our|your|his|her|their|its)\b))/i
 
   # Nouns that only ever name the writer's own construction -- never a
   # concrete object, a person, or an idiom -- and that all four of
@@ -123,7 +124,7 @@ module Sloplint
       # text at all. A link must START a sentence, so an ordinary sentence
       # cannot donate its tail ("There was no bread." + "No milk either." is
       # one sentence and one fragment, not a chain). And the separator is at
-      # most two spaces, so a blanked-out code span or URL under --markdown
+      # most two spaces, so a blanked-out code span or URL
       # cannot silently weld two distant fragments together. Links may cross a
       # hard-wrapped newline (\r\n included) but never a paragraph break.
       pattern: /(?:^|(?<=[.;!?])[ \t]{1,2})\K
@@ -345,7 +346,7 @@ module Sloplint
       # second clause is five to sixty characters with no internal
       # punctuation, opening on a word, with whitespace runs capped at two
       # spaces (or a hard wrap with a small indent), so a code span or URL
-      # blanked by --markdown cannot weld a false repeat. Off by default:
+      # blanked before the scan cannot weld a false repeat. Off by default:
       # this is a named figure that Emerson and Marcus Aurelius use on
       # purpose, and on Hacker News most hits are ordinary phrase reuse
       # ("what we said, not what the minutes say we said"), so the rate is
@@ -396,7 +397,7 @@ module Sloplint
       # word drops the contractions and hyphenated compounds that would
       # otherwise pass on characters alone, case drops the names and
       # headings. The gaps inside the phrase are capped at two spaces, as
-      # in epistrophe, so a code span blanked by --markdown cannot weld two
+      # in epistrophe, so a code span blanked before the scan cannot weld two
       # words into a phrase.
       #
       # The window is a lazy walk of word steps in an atomic group, so
@@ -455,7 +456,7 @@ module Sloplint
         "The shared review checklist grew, and then both shared review checklists grew.",
         "The auto-generated review checklist was long. The hand-generated review checklist was longer.",
         "We use a shared review checklist daily. Nobody re-shared review checklist edits.",
-        # A run of spaces where --markdown blanked a code span does not weld a phrase.
+        # A run of spaces where the scan blanked a code span does not weld a phrase.
         "We keep a shared          review checklist here. Everyone edits the shared review checklist first.",
         # List items and table rows are furniture, not prose.
         "- shared review checklist covers pull requests\n- shared review checklist covers deploys",
@@ -946,7 +947,7 @@ module Sloplint
       # Widened from that|this|it|the+word, which both missed the bare abstract
       # object ("sit with uncertainty") and flagged "sit with the baby".
       pattern: /\bsit\s+with\s+(?:that|this|it)\b
-                |(?:\A|[.!?]\s+|\n\s*\n)\s*(?:but\s+|and\s+|now\s+|so\s+|just\s+)?
+                |(?>(?:\A|[.!?]\s+|(?<!\s)[ \t]*\n\s*\n)\s*)(?:but\s+|and\s+|now\s+|so\s+|just\s+)?
                  sit\s+with\s+\S/ix,
       message: '"Sit with that/the discomfort" is therapized LLM filler.',
       suggestion: "Cut it, or say what you actually want the reader to do.",
@@ -977,7 +978,7 @@ module Sloplint
       # different construction, not the tell. Everything AFTER that/this is
       # unconstrained on purpose, which does flag the concrete-object
       # imperative ("Hold on to that rope") -- accepted, hence warning.
-      pattern: /(?:\A|[.!?]\s+|\n\s*\n)\s*(?:but\s+|and\s+|now\s+|so\s+)?hold\s+(?:on\s+to|onto)\s+(?:that|this)\b/i,
+      pattern: /(?>(?:\A|[.!?]\s+|(?<!\s)[ \t]*\n\s*\n)\s*)(?:but\s+|and\s+|now\s+|so\s+)?hold\s+(?:on\s+to|onto)\s+(?:that|this)\b/i,
       message: '"Hold onto that…" is a stock LLM attention cue.',
       suggestion: "Cut it; if the detail matters, use it where it matters.",
       examples_bad: [
@@ -1361,7 +1362,7 @@ module Sloplint
       # "simply", "clearly", "directly", "straight" and "up front" are all
       # left out of this branch. "To put it bluntly" is likewise safe: the
       # anchor puts "To" where the verb has to be, so it never matches.
-      pattern: /(?:\A|[.!?]\s+|\n\s*\n)\s*
+      pattern: /(?>(?:\A|[.!?]\s+|(?<!\s)[ \t]*\n\s*\n)\s*)
                 (?:(?:it'?s\s+|that'?s\s+)?
                    (?:worth|better|best|easier|simpler|fairer|clearer)\s+
                    (?:saying|stating|putting|naming|flagging|separating|said|stated|put
@@ -1908,7 +1909,7 @@ module Sloplint
       category: "closer",
       severity: "warning",
       confidence: "high",
-      pattern: /(?:\A|[.!?]\s+|\n\s*\n)\s*(?:that|this)(?:'s| is)\s+how\b/i,
+      pattern: /(?>(?:\A|[.!?]\s+|(?<!\s)[ \t]*\n\s*\n)\s*)(?:that|this)(?:'s| is)\s+how\b/i,
       message: '"That\'s how…" opening a sentence is a stock LLM aphorism closer.',
       suggestion: "Cut the closer, or replace it with the concrete result you mean.",
       examples_bad: ["That's how a review system compounds instead of drifting."],
@@ -1926,7 +1927,7 @@ module Sloplint
       category: "self-rating",
       severity: "warning",
       confidence: "high",
-      pattern: /(?:\A|[.!?]\s+|\n\s*\n)\s*(?:here'?s\s+)?the\s+(?:loop|pattern|trick|lesson|takeaway|playbook|framing|insight|kicker)\b[^.!?\n]{0,60}:/i,
+      pattern: /(?>(?:\A|[.!?]\s+|(?<!\s)[ \t]*\n\s*\n)\s*)(?:here'?s\s+)?the\s+(?:loop|pattern|trick|lesson|takeaway|playbook|framing|insight|kicker)\b[^.!?\n]{0,60}:/i,
       message: "Colon-led takeaway label announces the lesson before making it.",
       suggestion: "Give the observation first; let the reader decide it's the takeaway.",
       examples_bad: ["The loop I'd copy: file the incident, then fix the reviewer."],
@@ -1959,7 +1960,7 @@ module Sloplint
       # not take "they": without a demonstrative in front, "what they don't
       # realize is" refers to the people the story is about, and narrative
       # says it. Read across 8.7 MB of RAID that was the one human hit.
-      pattern: /(?:\A|[.!?]\s+|\n\s*\n|:\s+)\s*
+      pattern: /(?>(?:\A|[.!?]\s+|(?<!\s)[ \t]*\n\s*\n|:\s+)\s*)
                 (?:(?<demo>(?:\w+,?\s+)?(?:here'?s|here\s+is|this\s+is)\s+)|(?-i:(?=[A-Z])))
                 (?:what|the\s+(?:part|thing|bit|secret))\s+
                 (?:nobody|no[-\s]?one|most\s+\w+(?:\s+\w+)?|few\s+people|hardly\s+anyone|almost\s+(?:nobody|no[-\s]?one)|people|(?(<demo>)they|(?!)))\s+
@@ -2132,7 +2133,7 @@ module Sloplint
       # The clause-final guard is what separates the closer from an ordinary
       # sentence that happens to start the same way -- "This is the bet we
       # placed in March" keeps going, and so is not the move.
-      pattern: /(?:\A|[.!?]\s+|\n\s*\n)\s*(?:and\s+|so\s+|but\s+)?
+      pattern: /(?>(?:\A|[.!?]\s+|(?<!\s)[ \t]*\n\s*\n)\s*)(?:and\s+|so\s+|but\s+)?
                  (?:that|this)(?:'s|’s|\s+is)\s+the\s+(?:tension|bet)
                  \s*(?:[.!?:;—]|\z)/ix,
       message: '"That\'s the tension/bet." names the shape instead of the thing.',
@@ -2216,7 +2217,7 @@ module Sloplint
       # sentence-initial -- "notice what X did there" and the bare "read that
       # again". The bare imperative without the "there" frame is the quieter
       # half and lives in notice-what, at info.
-      pattern: /(?:\A|[.!?]\s+|\n\s*\n)\s*
+      pattern: /(?>(?:\A|[.!?]\s+|(?<!\s)[ \t]*\n\s*\n)\s*)
                 (?:notice\s+what\b[^.!?\n]{0,40}\b(?:did|does|just\s+did)\s+there\b
                   |read\s+that\s+again\b)/ix,
       message: '"Notice what it did there" points at the writing, not the world.',
@@ -2249,7 +2250,7 @@ module Sloplint
       #
       # "how" is left out. "Notice how" draws ten times the volume and half
       # of it is the imperative -- that is ordinary argument, not a tell.
-      pattern: /(?:\A|[.!?]\s+|\n\s*\n)\s*notice\s+what\b
+      pattern: /(?>(?:\A|[.!?]\s+|(?<!\s)[ \t]*\n\s*\n)\s*)notice\s+what\b
                 (?![^.!?\n]{0,40}\b(?:did|does|just\s+did)\s+there\b)/ix,
       message: '"Notice what…" tells the reader to look instead of showing them.',
       suggestion: "Point at the thing itself, or cut the instruction.",
@@ -2561,7 +2562,7 @@ module Sloplint
       # bare "that's fine" is a reply people write constantly. The match must
       # open a sentence and close it, so the concessive clause -- "and that's
       # fine, but the cost is real" -- never matches.
-      pattern: /(?:\A|[.!?]\s+|\n\s*\n)\s*and\s+that['’]?s\s+(?:fine|okay|ok)\s*[.!]/i,
+      pattern: /(?>(?:\A|[.!?]\s+|(?<!\s)[ \t]*\n\s*\n)\s*)and\s+that['’]?s\s+(?:fine|okay|ok)\s*[.!]/i,
       message: '"And that\'s fine." grants permission nobody asked for.',
       suggestion: "Cut the closer, or say who objected and why they're wrong.",
       examples_bad: [
@@ -2646,7 +2647,7 @@ module Sloplint
       # The same exclusion as its own sentence: "Return the JSON. Nothing
       # else." Built on the no-x-no-y-frag template -- the fragment must start
       # at a sentence boundary and the separator is at most two spaces or one
-      # hard-wrapped newline, so a blanked code span under --markdown cannot
+      # hard-wrapped newline, so a blanked code span cannot
       # weld two distant sentences together, and a paragraph break stops it.
       #
       # Two guards past that. The fragment must open with a capital letter,
@@ -3589,7 +3590,7 @@ module Sloplint
       # must follow, so the same sentence mid-paragraph, or a bullet followed
       # by another bullet, is just a sentence. Both sentences may cross a
       # hard-wrapped newline. Whitespace inside the long sentence is capped at
-      # two spaces a run, so a URL or code span blanked by --markdown cannot
+      # two spaces a run, so a URL or code span blanked before the scan cannot
       # manufacture the sixty characters. The gap between the two sentences
       # is one or two spaces, and the closer needs at least two words.
       #
@@ -3755,7 +3756,7 @@ module Sloplint
       # the short tail of a hard-wrapped long sentence never opens one; it
       # may cross a hard-wrapped newline but not a paragraph break, and the
       # indent after a newline is at most four spaces, so a URL or code span
-      # blanked by --markdown cannot weld two sentences. A list marker may
+      # blanked before the scan cannot weld two sentences. A list marker may
       # open the run, but consecutive bullets are a list, not staccato.
       #
       # Dialogue is excluded by the boundary: a closing quote after the stop

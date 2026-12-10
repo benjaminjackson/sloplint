@@ -340,6 +340,32 @@ RSpec.describe Sloplint::CLI do
     end
   end
 
+  # Code is never linted: every check blanks it, and --markdown is still
+  # accepted but changes nothing.
+  describe "code" do
+    fenced = "# T\n\n```ruby\nThe Benchmark module provides methods. The Benchmark module provides methods.\n```\n"
+    # The first line is the ticket's example; it makes no note even when code
+    # is read. The second makes a phrase-echo note when code is read, so it
+    # is the line that proves inline code is skipped.
+    inline = "Run `foo bar baz qux` now. Later we run `foo bar baz qux` again.\n" \
+             "Call `the benchmark module provides methods` here. Then call `the benchmark module provides methods` there.\n"
+
+    it "skips fenced code without --markdown" do
+      code, out = run(["check", "--select", "phrase-echo", "-o", "json", "-"], stdin_text: fenced)
+      expect([code, JSON.parse(out)]).to eq([0, []])
+    end
+
+    it "skips fenced code with --markdown too" do
+      code, out = run(["check", "--markdown", "--select", "phrase-echo", "-o", "json", "-"], stdin_text: fenced)
+      expect([code, JSON.parse(out)]).to eq([0, []])
+    end
+
+    it "skips inline code spans without --markdown" do
+      code, out = run(["check", "--select", "phrase-echo", "-o", "json", "-"], stdin_text: inline)
+      expect([code, JSON.parse(out)]).to eq([0, []])
+    end
+  end
+
   describe "rules / explain / version" do
     it "lists the catalog" do
       code, out = run(["rules"])

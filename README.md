@@ -9,10 +9,10 @@ The primary reader is an agent (Claude Code and friends) that runs sloplint, rea
 The one recipe to learn, and the one an agent should use:
 
 ```bash
-cat draft.md | sloplint check --markdown -o json -
+cat draft.md | sloplint check -o json -
 ```
 
-`--markdown` blanks out code, HTML comments, and URLs first, `-o json` gives the JSON output, and `-` reads stdin.
+sloplint blanks out code, HTML comments, and URLs first, `-o json` gives the JSON output, and `-` reads stdin.
 
 Exit 0 means clean, 1 means notes found, anything higher is an error. `check` is the default command, so `sloplint draft.md`, `sloplint -`, and a bare `sloplint` with piped stdin all scan.
 
@@ -99,11 +99,11 @@ That gives you `bundle exec sloplint check ...` and a library. The engine is a p
 ```ruby
 require "sloplint"
 
-notes = Sloplint::Engine.scan(draft, markdown: true)
+notes = Sloplint::Engine.scan(draft)
 notes.map(&:to_h)   # the same hashes -o json prints
 ```
 
-`Sloplint::Judge::Engine.scan(draft, markdown: true)` runs the judge rules. In a request path they cost what the regex rules do not: a network call to TypeSafe, a second or two per document, and money per run. The regex rules cost none of that, so reach for them inline and keep the judge rules for a background job, a review step or a test. If all you want is the command, `require: false` in a `:development` group keeps both out of the app.
+`Sloplint::Judge::Engine.scan(draft)` runs the judge rules. Both skip code by default. In a request path they cost what the regex rules do not: a network call to TypeSafe, a second or two per document, and money per run. The regex rules cost none of that, so reach for them inline and keep the judge rules for a background job, a review step or a test. If all you want is the command, `require: false` in a `:development` group keeps both out of the app.
 
 ## What it catches, and what it doesn't
 
@@ -123,7 +123,7 @@ version      print the sloplint version
 
 `check` takes paths; `-`, or nothing, reads stdin. The options:
 
-- `--markdown` replaces fenced code, inline code, HTML comments, and URLs with same-length whitespace before scanning, so line and column stay correct. Without it, sloplint treats the file as prose and flags text inside your code fences. Off by default, so it never silently eats prose.
+- Code is never linted. Every check replaces fenced code, inline code, HTML comments, and URLs with same-length whitespace before scanning, so line and column stay correct. `--markdown` is still accepted and changes nothing.
 - `--select IDS` runs only these rules. Comma-separated rule ids or category names.
 - `--ignore IDS` skips these rules. Same id-or-category form.
 - `--strict` runs every rule, including the low-confidence ones that are off by default. Their notes are places to look, not findings. `--ignore` still applies.
@@ -177,7 +177,7 @@ A key makes the judge possible; it does not make the judge run. In Claude Code a
 One flag adds the judge rules to the same run:
 
 ```bash
-cat draft.md | sloplint check --judge --markdown -o json -
+cat draft.md | sloplint check --judge -o json -
 ```
 
 The notes merge into one array in document order, so nothing downstream has to know which catalog found what. Because the judge costs money, the run says how much: the notes move under a `notes` key and a `judge` key carries the backend, the request count, tokens and dollars. The same figures go to stderr in the human output.
@@ -332,7 +332,7 @@ There is no `Gemfile`; install `rspec` and `rake` yourself (`gem install rspec r
 rake spec        # or: rspec
 ```
 
-`cli_spec.rb` covers exit codes, stdin, JSON schema, `--select` and `--ignore`. It also checks that `--markdown` skips code. A slop fixture in `spec/fixtures/` doubles as an integration check.
+`cli_spec.rb` covers exit codes, stdin, JSON schema, `--select` and `--ignore`. It also checks that code is skipped, with or without `--markdown`. A slop fixture in `spec/fixtures/` doubles as an integration check.
 
 See [`docs/SPEC.md`](docs/SPEC.md) for the design, including why sloplint is a fresh tool rather than a proselint extension.
 

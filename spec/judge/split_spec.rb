@@ -66,12 +66,12 @@ RSpec.describe Sloplint::Split do
   it "drops furniture whether or not --markdown is set" do
     text = "- a bullet line.\n\n| a | table |\n\n> quoted.\n\nProse here. More prose.\n"
     expect(described_class.paragraphs(text, markdown: true).map(&:text)).to eq(["Prose here. More prose."])
-    expect(described_class.paragraphs(text).map(&:text)).to eq(["Prose here. More prose."])
+    expect(described_class.paragraphs(text, markdown: false).map(&:text)).to eq(["Prose here. More prose."])
   end
 
-  it "drops a heading and a blockquoted template line with no markdown: argument" do
+  it "drops a heading and a blockquoted template line with markdown: false" do
     text = "## How the rollout works\n\n> Hi [name], welcome aboard.\n\n> Best,\n> The team\n"
-    expect(described_class.paragraphs(text)).to eq([])
+    expect(described_class.paragraphs(text, markdown: false)).to eq([])
   end
 
   it "keeps the prose around a tight-bound list and drops only the list lines" do
@@ -322,9 +322,9 @@ RSpec.describe Sloplint::Split do
     expect(para.sentences.map { |s| text[s.offset, s.length] }).to eq(para.sentences.map(&:text))
   end
 
-  it "asks about the file as written when there is no --markdown" do
+  it "asks about the file as written with markdown: false" do
     text = "Alpha is here. <!-- TODO fix --> Beta is here.\n"
-    para = described_class.paragraphs(text).first
+    para = described_class.paragraphs(text, markdown: false).first
     expect(para.asked).to eq(para.text)
     expect(described_class.sentences("One thing. Another thing.").map(&:asked)).to eq(["One thing.", "Another thing."])
   end
@@ -383,9 +383,9 @@ RSpec.describe Sloplint::Split do
     expect(described_class.paragraphs(text, markdown: true).map(&:text)).to eq(["Prose here. More prose. Third one."])
   end
 
-  it "drops a setext title underlined in \"=\", title line included, with no --markdown" do
+  it "drops a setext title underlined in \"=\", title line included, with markdown: false" do
     text = "Title Here\n===\n\nProse here. More prose.\n"
-    expect(described_class.paragraphs(text).map(&:text)).to eq(["Prose here. More prose."])
+    expect(described_class.paragraphs(text, markdown: false).map(&:text)).to eq(["Prose here. More prose."])
   end
 
   it "drops a setext title with a short \"--\" underline as well as a \"---\" one" do
@@ -436,10 +436,10 @@ RSpec.describe Sloplint::Split do
       expect(described_class.headings("#\n\n#tag is a tag.\n\n## \n\n####### seven\n")).to be_empty
     end
 
-    it "does not read a # in fenced code as a heading under markdown, and does without it" do
+    it "does not read a # in fenced code as a heading, and does with markdown: false" do
       text = "Intro.\n\n```\n# not a heading\n```\n\n# Real\n\nBody.\n"
       expect(described_class.headings(text, markdown: true).map(&:asked)).to eq(["Real"])
-      expect(described_class.headings(text).map(&:asked)).to eq(["not a heading", "Real"])
+      expect(described_class.headings(text, markdown: false).map(&:asked)).to eq(["not a heading", "Real"])
     end
 
     it "does not read front matter as a setext heading under markdown" do

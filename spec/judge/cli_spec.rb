@@ -196,13 +196,11 @@ RSpec.describe "the --judge flag and the sloplint-judge executable" do
     expect(out).to eq("")
     expect(err).to include("nothing examined in stdin").and include("Markdown furniture")
     expect(backend.calls).to be_empty
-    # The bullets and table drop without --markdown too, because
-    # furniture is dropped on line shape alone. What --markdown still adds is
-    # blanking the fenced code, so without it "code()" is left as text and
-    # reaches the judge.
+    # Code is never linted, so without --markdown the fenced "code()" is
+    # dropped all the same and nothing reaches the judge.
     code, = run(Sloplint::Judge::CLI, ["check", "-"], stdin_text: furniture)
-    expect(code).not_to eq(2)
-    expect(backend.calls).not_to be_empty
+    expect(code).to eq(2)
+    expect(backend.calls).to be_empty
   end
 
   # A field run's false positives were almost all headings and a quoted

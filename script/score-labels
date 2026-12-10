@@ -81,9 +81,10 @@ end
 # Matched directly against the pattern rather than through Engine.scan: a
 # Note's excerpt is whitespace-collapsed, so its length can fall short of the
 # real match and undercount the match's end. skip is applied the same way
-# Engine.scan applies it, so a rule's exclusions still hold here.
+# Engine.scan applies it, so a rule's exclusions still hold here. Code is
+# blanked first, as Engine.scan does; blanking keeps every offset.
 def regex_hit?(rule, paragraph, span)
-  paragraph.to_enum(:scan, rule.pattern).any? do
+  Sloplint::Engine.blank_markdown(paragraph).to_enum(:scan, rule.pattern).any? do
     m = Regexp.last_match
     rule.skip.none? { |re| m[0].match?(re) } && overlap?(m.begin(0), m.end(0), *span)
   end

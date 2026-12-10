@@ -22,9 +22,9 @@ module Sloplint
 
     module_function
 
-    # text: the source. rules: which Rule objects to run. markdown: blank code, HTML comments and URLs first.
+    # text: the source. rules: which Rule objects to run. markdown: blank code, HTML comments and URLs first (on by default: code is never linted).
     # path: label carried into each Note (e.g. filename or "-" for stdin).
-    def scan(text, rules: RULES, markdown: false, path: "-")
+    def scan(text, rules: RULES, markdown: true, path: "-")
       source = text
       text = blank_markdown(text) if markdown
       line_starts = line_starts_for(text)

@@ -84,7 +84,7 @@ module Sloplint
       end
 
       # text: the source. rules: judge Rules to run. backend: answers `ask`.
-      # markdown: blank code, HTML comments and URLs, and drop the furniture
+      # markdown (on by default): blank code, HTML comments and URLs, and drop the furniture
       # that needs a Markdown reading (front matter, indented code, a lone
       # HTML or code-span line). Headings, quotes, and list items and table
       # cells that are labels drop either way; a list item, table cell or
@@ -92,7 +92,7 @@ module Sloplint
       # gets the heading rules, shown with the section under it. strict: run sentence rules on
       # every sentence and keep low notes; without strict, a note is kept
       # only when a second ask repeats it (see `keep_repeated`).
-      def scan(text, rules: RULES, backend: Backend.load, markdown: false, path: "-",
+      def scan(text, rules: RULES, backend: Backend.load, markdown: true, path: "-",
                register: DEFAULT_REGISTER, strict: false,
                concurrency: ENV.fetch("SLOPLINT_JUDGE_CONCURRENCY", "8").to_i)
         by_unit = rules.group_by(&:unit)
@@ -200,9 +200,9 @@ module Sloplint
       # the reader was already told. It is bounded to EARLIER_CHARS, filled
       # from the sentence nearest the target backwards, because every
       # sentence request pays for it: on a long section it would otherwise
-      # grow with the square of the section. markdown: read headings from the
+      # grow with the square of the section. markdown (on by default): read headings from the
       # copy with code blanked, so a "#" comment in a fenced block is not one.
-      def earlier_texts(paragraphs, text, markdown: false)
+      def earlier_texts(paragraphs, text, markdown: true)
         starts = Split.headings(text, markdown:).map(&:offset)
         section = paragraphs.map { |p| starts.count { |s| s < p.offset } }
         paragraphs.each_index.map do |i|
