@@ -37,7 +37,7 @@ ruby "${CLAUDE_PLUGIN_ROOT}/exe/sloplint-judge" status >/dev/null 2>&1 && echo j
 With the judge:
 
 ```bash
-ruby "${CLAUDE_PLUGIN_ROOT}/exe/sloplint" check --judge --markdown -o json --register "READER" PATH
+ruby "${CLAUDE_PLUGIN_ROOT}/exe/sloplint" check --judge -o json --register "READER" PATH
 ```
 
 Replace READER with who the document is for, in words: "a developer deciding whether to install this tool, reading its README", "a customer reading an email about an outage", "the on-call engineer reading an incident report". The judge asks every question on that reader's behalf, so whether a sentence is news, filler or a claim that needs a reason depends on who reads it. Without it the judge guesses the reader from the text, which works but is a guess. If the person has not said who the reader is and the document does not make it plain, ask in the same question as the judge.
@@ -47,7 +47,7 @@ The JSON is then an object: the notes under `notes` (the usual array, or keyed b
 Without the judge:
 
 ```bash
-ruby "${CLAUDE_PLUGIN_ROOT}/exe/sloplint" check --markdown -o json PATH
+ruby "${CLAUDE_PLUGIN_ROOT}/exe/sloplint" check -o json PATH
 ```
 
 Do not add `--strict` unless the person asks for it. It runs the rules that fire on careful human prose too, and it reports the notes the model was unsure of.

@@ -52,7 +52,7 @@ module Sloplint
 
     # ── check ───────────────────────────────────────────────────────────────
     def cmd_check(argv, opts, out:, err:, stdin:)
-      markdown = false
+      markdown = true
       strict = false
       select = nil
       ignore = nil
@@ -64,7 +64,7 @@ module Sloplint
         o.banner = "usage: sloplint check [options] [paths...]  (\"-\" or no paths = stdin)"
         o.on("-o", "--output-format FORMAT", %w[full json],
              "Output format: 'full' or 'json' (may also be given before the command).") { |v| opts[:format] = v }
-        o.on("--markdown", "Skip fenced/inline code spans, HTML comments, and URLs before scanning.") { markdown = true }
+        o.on("--markdown", "Still accepted; changes nothing. Code, HTML comments and URLs are always skipped.") { markdown = true }
         o.on("--select IDS", "Only run these rules (comma-separated rule ids or category names).") { |v| select = v.split(",").map(&:strip) }
         o.on("--ignore IDS", "Skip these rules (comma-separated rule ids or category names).") { |v| ignore = v.split(",").map(&:strip) }
         o.on("--strict", "Run every rule, including the ones that are off by default;",
@@ -239,7 +239,7 @@ module Sloplint
         sources << [path == "-" ? "-" : path, text]
       end
 
-      # Tested on the raw text, before --markdown blanks code and URLs: a file
+      # Tested on the raw text, before the check blanks code and URLs: a file
       # that holds only a fenced code block did arrive, and scanning it clean
       # is right. Nothing arriving at all is the trap -- the same one a
       # mistyped rule id sets, and it exits 2 for the same reason.
@@ -398,7 +398,7 @@ module Sloplint
         # With the judge (sloplint-judge is installed here). It sends the text to api.typesafe.ai,
         # so an agent asks the person before running it. Check first, ask, then run:
         sloplint-judge status                            # exit 0 = a key is set up (reads no key), 2 = not
-        sloplint check --judge --markdown -o json --register "READER" FILE    # output becomes {"notes": [...], "judge": {requests, tokens, cost_usd}}
+        sloplint check --judge -o json --register "READER" FILE    # output becomes {"notes": [...], "judge": {requests, tokens, cost_usd}}
         # READER names who the document is for. Without it the judge guesses the reader from the text;
         # naming one keeps the judge from guessing.
         # exit 3 = the model could not be reached; nothing was checked, not even the regex rules
@@ -413,7 +413,7 @@ module Sloplint
           sloplint — flag the rhetorical tics and puffery that mark AI-generated prose.
 
           # Recommended for agents:
-          cat FILE | sloplint check --markdown -o json -
+          cat FILE | sloplint check -o json -
           # exit 0 = clean, 1 = notes found, >1 = error (empty input is an error)
           # each note: {path,line,column,severity,confidence,rule,category,message,excerpt,context,rationale,suggestion,count}
           # (count is present only for the rules that tally items)

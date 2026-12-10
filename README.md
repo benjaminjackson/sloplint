@@ -9,10 +9,10 @@ The primary reader is an agent (Claude Code and friends) that runs sloplint, rea
 The one recipe to learn, and the one an agent should use:
 
 ```bash
-cat draft.md | sloplint check --markdown -o json -
+cat draft.md | sloplint check -o json -
 ```
 
-`--markdown` blanks out code, HTML comments, and URLs first, `-o json` gives the JSON output, and `-` reads stdin.
+sloplint blanks out code, HTML comments, and URLs first, `-o json` gives the JSON output, and `-` reads stdin.
 
 Exit 0 means clean, 1 means notes found, anything higher is an error. `check` is the default command, so `sloplint draft.md`, `sloplint -`, and a bare `sloplint` with piped stdin all scan.
 
@@ -99,15 +99,15 @@ That gives you `bundle exec sloplint check ...` and a library. The engine is a p
 ```ruby
 require "sloplint"
 
-notes = Sloplint::Engine.scan(draft, markdown: true)
+notes = Sloplint::Engine.scan(draft)
 notes.map(&:to_h)   # the same hashes -o json prints
 ```
 
-`Sloplint::Judge::Engine.scan(draft, markdown: true)` runs the judge rules. In a request path they cost what the regex rules do not: a network call to TypeSafe, a second or two per document, and money per run. The regex rules cost none of that, so reach for them inline and keep the judge rules for a background job, a review step or a test. If all you want is the command, `require: false` in a `:development` group keeps both out of the app.
+`Sloplint::Judge::Engine.scan(draft)` runs the judge rules. Both skip code by default. In a request path they cost what the regex rules do not: a network call to TypeSafe, a second or two per document, and money per run. The regex rules cost none of that, so reach for them inline and keep the judge rules for a background job, a review step or a test. If all you want is the command, `require: false` in a `:development` group keeps both out of the app.
 
 ## What it catches, and what it doesn't
 
-A pattern earns a place in the catalog only if it shows up constantly in AI writing and rarely in careful human writing. Passive voice, weak adverbs, wordiness, clichés a person reaches for too: they belong in `proselint` or `write-good`, not here. sloplint hunts the tells of a language model, so an agent can act on a note instead of second-guessing it.
+A rule earns a place in the catalog when a reader shown a flagged unit agrees it should go, whoever wrote it. How often people write the same thing, against how often models do, sets the rule's severity, not whether it exists. Passive voice, weak adverbs, wordiness, clichés a person reaches for too: they belong in `proselint` or `write-good`, not here. sloplint hunts the tells of a language model, so an agent can act on a note instead of second-guessing it.
 
 ## Commands
 
@@ -123,7 +123,7 @@ version      print the sloplint version
 
 `check` takes paths; `-`, or nothing, reads stdin. The options:
 
-- `--markdown` replaces fenced code, inline code, HTML comments, and URLs with same-length whitespace before scanning, so line and column stay correct. Without it, sloplint treats the file as prose and flags text inside your code fences. Off by default, so it never silently eats prose.
+- Code is never linted. Every check replaces fenced code, inline code, HTML comments, and URLs with same-length whitespace before scanning, so line and column stay correct. `--markdown` is still accepted and changes nothing.
 - `--select IDS` runs only these rules. Comma-separated rule ids or category names.
 - `--ignore IDS` skips these rules. Same id-or-category form.
 - `--strict` runs every rule, including the low-confidence ones that are off by default. Their notes are places to look, not findings. `--ignore` still applies.
@@ -177,7 +177,7 @@ A key makes the judge possible; it does not make the judge run. In Claude Code a
 One flag adds the judge rules to the same run:
 
 ```bash
-cat draft.md | sloplint check --judge --markdown -o json -
+cat draft.md | sloplint check --judge -o json -
 ```
 
 The notes merge into one array in document order, so nothing downstream has to know which catalog found what. Because the judge costs money, the run says how much: the notes move under a `notes` key and a `judge` key carries the backend, the request count, tokens and dollars. The same figures go to stderr in the human output.
@@ -277,7 +277,7 @@ The two move independently: `rich-tapestry`, `thats-the-whole` and `cleanest-x` 
 
 Some tells come in a confident form and an ambiguous one, and those ship as a pair rather than as one rule stretched over both. `no-x-no-y` wants the comma chain a writer clearly wrote; `no-x-no-y-frag` takes the same cadence built from sentence fragments, which ordinary prose also produces, so it ships at `medium` confidence. Same with `not-just-x-but-y` and `not-x-but-y`, and with `notice-what-there` and `notice-what`. The quiet half still deserves a note, since an agent that reads the rationale can judge for itself, but it should not carry the same weight as the half I'm sure about. `and-nothing-else` and `nothing-else-frag` are also a pair, and both sit at `high`. The fragment half carries a capital letter and a whole-sentence requirement which the comma half lacks, so it is the narrower of the two rather than the quieter one.
 
-The `low` rules are **off by default**, because each one matches a shape ordinary prose produces on its own:
+The `low` rules are **off by default**, because not more than half of the hits read in the engineering register (READMEs, design documents, incident reports, reference documentation) were fair:
 
 - `rule-of-three` flags a comma series of single words closing a sentence. Read in gem READMEs, nearly every hit was a concrete example list, a list item or code, which a reader would keep. The narrowings are that the last two items must be single words, so three phrases do not match, and that the first word cannot follow a comma, so the tail of a longer list does not match either. A series of three words is still often an ordinary list, and no regex sees the difference.
 - `genuinely` flags every occurrence of the word. As an intensifier it rates the writer's sincerity, but it still does real work when it draws a contrast, and nothing in the sentence separates the two.
@@ -289,7 +289,7 @@ They run when you name them (`sloplint check --select rule-of-three -`), or when
 
 ### The judge rules
 
-The judge rules come in three categories. They run only under `--judge`, because each one costs a request to a model; `sloplint-judge rules` lists them and `sloplint-judge explain ID` prints the question it asks the model, the answer that flags, and the fixtures. The bar differs from the regex catalog's: a judge rule ships when a reader, shown the flagged unit, agrees it should go, whoever wrote it. Severity comes from how sharply the rule separates model prose from human prose. So `throat-clearing` is `info`, not gone: human abstracts open by announcing the paper, and the announcement is dead weight either way.
+The judge rules come in three categories. They run only under `--judge`, because each one costs a request to a model; `sloplint-judge rules` lists them and `sloplint-judge explain ID` prints the question it asks the model, the answer that flags, and the fixtures. The bar is the regex catalog's: a judge rule ships when a reader, shown the flagged unit, agrees it should go, whoever wrote it. Severity comes from how sharply the rule separates model prose from human prose. So `throat-clearing` is `info`, not gone: human abstracts open by announcing the paper, and the announcement is dead weight either way.
 
 - **paragraph**: `particulars`, names nothing a reader could check; `wrap-up`, ends on a summary, a moral or a hope; `throat-clearing`, opens by announcing its topic; `self-narration`, signposts the document instead of advancing it; `promotional`, praises its subject and measures nothing; `same-weight`, states its guesses as flatly as its measurements; `set-piece`, a sentence in it makes its point through a reversal, mirror, slogan or maxim.
 - **sentence**: `stock-figure`, a stock figure of speech; `no-news`, explains what the reader you declared already knows; `said-before`, says again what the text above it under the same heading already said; `names-nothing`, names nothing specific, and nothing in its paragraph makes its claim checkable; `ends-on-verdict`, ends by grading the fact it just stated; `trailing-gloss`, ends on an -ing clause drawing its own moral; `unnamed-authority`, hands a claim to experts, studies, "many people" or what is "known"; `stated-stakes`, says something matters without saying why; `matched-shape`, a pair or triple built to a rhythm rather than to content; `mirrored-opposites`, opposite words that make two separate claims read as a contrast; `positive-form`, says what something is not where it could say what it is; `name-the-thing`, points at something by position, stand-in or allusion instead of naming it; `maxim`, states a general saying where the fact about this case belongs; `dressed-pair`, one fact dressed as a pair, by an echoed verb or a "both" handed a verdict; `device-before-claim`, makes its claim through a mirror, a riddle, a held-back answer, a coined figure or a maxim instead of stating it plainly.
@@ -332,7 +332,7 @@ There is no `Gemfile`; install `rspec` and `rake` yourself (`gem install rspec r
 rake spec        # or: rspec
 ```
 
-`cli_spec.rb` covers exit codes, stdin, JSON schema, `--select` and `--ignore`. It also checks that `--markdown` skips code. A slop fixture in `spec/fixtures/` doubles as an integration check.
+`cli_spec.rb` covers exit codes, stdin, JSON schema, `--select` and `--ignore`. It also checks that code is skipped, with or without `--markdown`. A slop fixture in `spec/fixtures/` doubles as an integration check.
 
 See [`docs/SPEC.md`](docs/SPEC.md) for the design, including why sloplint is a fresh tool rather than a proselint extension.
 

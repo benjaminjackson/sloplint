@@ -180,4 +180,27 @@ RSpec.describe Sloplint::Engine do
       end
     end
   end
+
+  # Every scan blanks code, so a fenced block becomes one long run of spaces
+  # and newlines. A pattern that can start anywhere inside such a run and
+  # backtrack over it (cataphoric-teaser did) hangs on a big code block.
+  # Each rule gets two seconds of regex time on a 32 KB block; the whole
+  # catalog takes well under a second on it.
+  describe "a long fenced code block" do
+    it "does not make any rule backtrack" do
+      code = "x = compute(value, other)\n" * 1300
+      text = "Intro here.\n\n```ruby\n#{code}```\n\nMore prose.\n"
+      previous = Regexp.timeout
+      Regexp.timeout = 2.0
+      slow = Sloplint::RULES.reject do |rule|
+        described_class.scan(text, rules: [rule])
+        true
+      rescue Regexp::TimeoutError
+        false
+      end
+      expect(slow.map(&:id)).to eq([])
+    ensure
+      Regexp.timeout = previous
+    end
+  end
 end

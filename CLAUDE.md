@@ -73,14 +73,24 @@ abstracts, Wikipedia, recipes, reviews, books, poetry and reddit, each title
 paired with gpt4, llama-chat and mistral-chat generations. `script/probe-raid
 fetch` downloads it into `.corpus/` (ignored, never committed) and
 `script/probe-raid RULE` prints notes per thousand words for human against model
-text per domain, then every human hit for reading. A rule that fires on human
-news or abstracts at anything like its model rate is not done. `script/probe-raid
+text per domain, then every human hit for reading. A human rate near the model
+rate is a reason to read the human hits for fairness, and it sets the rule's
+severity; it does not decide whether the rule ships. `script/probe-raid
 --time` scans the whole catalog over 8.7 MB and reports seconds per megabyte;
 about 2 s/MB is normal, and a jump means a pattern backtracks. RAID has no
 design docs or incident reports, so it is the floor, not the whole probe: a
 narrowing that clears RAID still needs a read against the engineering register.
 Its model side is 2023 text (gpt4, llama-chat, mistral-chat), so RAID is the
 floor for false positives and no evidence about what current models write.
+
+That read is `.corpus/eng`, the corpus for the fair-hit gate. Four registers of
+about 100k words each — READMEs, design docs, reference docs, incident reports —
+all written before 2023, code removed. `script/probe-eng fetch` builds it from
+pinned sources, and `script/probe-eng RULE` prints hits per thousand words per
+register, then every hit with its file, line and passage. Reuse it rather than
+building another. A judge rule reads a fixed 25,000-word sample per register,
+makes paid calls, and prints what they cost. RAID stays the floor for rates;
+the engineering corpus is where hits get read.
 
 None of the reading is committed — see "Provenance" in `docs/SPEC.md`. What the
 commit message carries is the numbers and the register: how much was read, what

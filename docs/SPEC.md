@@ -11,20 +11,23 @@ an agent can act on without guessing.
 
 ## The one test for every rule
 
-A pattern earns a place in the catalog only if it **shows up constantly in AI
-writing and rarely in careful human writing.** That's the whole filter.
+The test has two halves, and they do different jobs. A rule exists when **a
+reader shown a flagged unit agrees it should go, whoever wrote it.** The flag
+has to be fair on its face, not fair because a model wrote it. Slop is bad
+writing, and a habit is not excused because people share it. How often people
+write the same thing, against how often models do, sets the rule's severity
+(`warning` or `info`). It is a note about the rule, not a reason to cut it,
+narrow it or turn it off.
 
-If a thoughtful human writer does it all the time too — passive voice, weak
-adverbs, comma splices, wordiness — it belongs in proselint or write-good, not
-here. sloplint is not a general prose linter and never tries to be. It hunts
-the specific fingerprints of a language model: the cadences, the puffery, the
-reflexive both-sidesing that a person almost never produces but an LLM produces
-by the paragraph.
+sloplint is still not a general prose linter. Passive voice, weak adverbs,
+comma splices and wordiness are proselint's and write-good's job. It hunts the
+cadences, the puffery and the reflexive both-sidesing that a model produces by
+the paragraph.
 
 Two payoffs from holding this line: a low false-positive rate (so an agent can
 trust a flag instead of second-guessing it), and no overlap with tools that
-already do general prose well. When a rule is borderline, ask the test again and
-cut it if the answer is soft.
+already do general prose well. When a rule is borderline, read its hits and ask
+whether a reader would cut them; cut the rule if the answer is soft.
 
 ## Provenance: what may be committed
 
@@ -58,7 +61,7 @@ a specimen of slop, which is reason enough on its own.
 ## Prior art we're borrowing from
 
 - **proselint** — subcommand CLI (`check`, `version`, `dump-config`), `--output-format full|json|compact`, LSP-style diagnostics (line/column/severity/code/message), config file, clean exit codes. We copy this shape.
-- **vale** — markup-aware (skips code blocks, knows Markdown). We do a lighter version: optional `--markdown` to skip fenced code and inline code.
+- **vale** — markup-aware (skips code blocks, knows Markdown). We do a lighter version: every check skips fenced code and inline code.
 - **write-good / alex** — naive regex rules, one module per rule. We keep rules as data, not code, so they're trivial to add.
 - **Wikipedia's [Signs of AI writing](https://en.wikipedia.org/wiki/Wikipedia:Signs_of_AI_writing)** — the puffery category comes from its "words to watch" boxes, and its habit of grouping tells by the move they make rather than by word is the shape our categories follow.
 - **[slopwash.com](https://slopwash.com)'s anti-slop ruleset** — a prompt-shaped catalogue of AI writing tells, and the prompt for the review that produced the current chat-register rules. We take its method, not its inventory: its vocabulary list (delve, tapestry, "nestled in the heart of") is calibrated to 2023–24 model output and didn't survive probing against writing since, so none of it ships. One family did, the false-intimacy preamble behind `if-im-being-honest`.
@@ -143,7 +146,7 @@ global options:
 
 check options:
   paths ...            files to scan; "-" or no paths reads stdin
-  --markdown           skip fenced/inline code spans, HTML comments, and URLs
+  --markdown           still accepted; changes nothing (code is always skipped)
   --select IDS         only run these rules (comma-separated ids or categories)
   --ignore IDS         skip these rules
   --strict             run every rule, including the off-by-default ones;
@@ -154,7 +157,7 @@ check options:
 taken as a path, so `sloplint draft.md` and `sloplint -` both scan; a mistyped
 command therefore fails as a missing file. Bare `sloplint` with piped stdin
 also behaves as `sloplint check -`. This is the common agent path:
-`cat draft.md | sloplint check --markdown -o json -`.
+`cat draft.md | sloplint check -o json -`.
 
 Deliberately left out of v1 (add when a real need shows up, not before):
 `compact` output, `--min-severity`, `--max-notes`, color, `-q/--quiet`, and a
@@ -173,7 +176,7 @@ Four codes carry the contract. A crash just exits nonzero on its own.
 
 Empty or whitespace-only input is exit 2, like a mistyped rule id: a scan of
 nothing must not report as a clean scan. The text is tested before
-`--markdown` blanks code, HTML comments, and URLs, so a file that holds only a fenced code
+the check blanks code, HTML comments, and URLs, so a file that holds only a fenced code
 block still exits 0. Only when every source is empty.
 
 ## Note (the diagnostic object)
@@ -212,7 +215,7 @@ and token counts; see `docs/JUDGE.md` "Note".
   bare `excerpt` says nothing useful when the match is one word or a lone em
   dash. A match already 40 characters long carries its own context, so `context`
   returns it alone rather than padding it out further. The window is sliced from
-  the text as written, so `--markdown` still shows real code and URLs here even
+  the text as written, so it still shows real code and URLs here even
   though they were blanked before matching.
 - `count` present when the rule counts items (the "badge" in the examples).
 - `rationale` is the same text `sloplint explain` prints under `Why:` — why the
@@ -299,8 +302,12 @@ almost every hit is the real tell, `medium` when ordinary prose makes the
 same shape often enough that an agent should read the rationale first, `low`
 when the pattern cannot separate the tell from the ordinary use at all. The
 five `low` rules are the ones that stay out of the default run; `--strict`,
-or naming one by its own id, turns them on. The catalog below tags each
-rule's confidence, not its severity.
+or naming one by its own id, turns them on. A rule is on by default when
+more than half of the hits read in the engineering register (READMEs, design
+documents, incident reports, reference documentation) are fair, meaning a
+reader would cut or rewrite the flagged text, whoever wrote it. A rule's entry
+records how many hits were read and how many were fair. The catalog below tags
+each rule's confidence, not its severity.
 
 ## Rule catalog (v1)
 
@@ -436,9 +443,10 @@ The mark itself.
 
 ## Markdown handling
 
-`--markdown` blanks out fenced code (```` ``` ````), inline code (`` ` ``), HTML
+Code is never linted. Every check blanks out fenced code (```` ``` ````), inline code (`` ` ``), HTML
 comments (`<!-- -->`), and URLs before scanning, replacing them with same-length whitespace so line/column
-stay correct. Off by default (plain-text mode) so it never silently eats prose.
+stay correct. `--markdown` is still accepted and changes nothing. Code is skipped everywhere by
+default: `Engine.scan` blanks it too unless a caller passes `markdown: false`.
 
 ## Agent-first help text
 
@@ -449,7 +457,7 @@ This is a first-class requirement, not an afterthought.
 
   ```
   # Recommended for agents:
-  cat FILE | sloplint check --markdown -o json -
+  cat FILE | sloplint check -o json -
   # exit 0 = clean, 1 = notes found, >1 = error
   # each note: {path,line,column,severity,confidence,rule,category,message,excerpt,context,rationale,suggestion,count}
   # (count is present only for the rules that tally items)
@@ -477,7 +485,7 @@ RSpec (dev dependency), run via `rake spec`.
   (must produce 0). `rules_spec.rb` iterates the catalog and asserts both — a
   new rule without fixtures fails CI.
 - `cli_spec.rb` covers: exit codes (0/1/2), stdin path, `-o json` parses and
-  matches the schema, `--select`/`--ignore`, `--markdown` skips code.
+  matches the schema, `--select`/`--ignore`, code is skipped with or without `--markdown`.
 - A built-in slop fixture doubles as an integration example (known note count).
 
 ## Explicitly out of scope for v1

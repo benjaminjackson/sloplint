@@ -1,0 +1,60 @@
+# frozen_string_literal: true
+
+require "stringio"
+require "tmpdir"
+require_relative "support/fake_backend"
+load File.expand_path("../script/probe-eng", __dir__)
+
+# script/probe-eng against a tiny synthetic corpus: the judge path runs on a stub backend, never a live one.
+RSpec.describe ProbeEng do
+  # Three-sentence paragraphs so the paragraph rules have something to ask about.
+  paragraph = "The parser reads the file. It builds a tree. Then it returns the tree.\n\n"
+
+  around do |example|
+    Dir.mktmpdir do |dir|
+      ProbeEng::REGISTERS.each do |register|
+        FileUtils.mkdir_p(File.join(dir, register))
+        File.write(File.join(dir, register, "a.md"), paragraph * 3)
+        File.write(File.join(dir, register, "b.md"), paragraph * 2)
+      end
+      @corpus = dir
+      example.run
+    end
+  end
+
+  it "runs a judge rule on the stub backend, warns first that it makes paid calls, and prints the cost line" do
+    out = StringIO.new
+    err = StringIO.new
+    backend = FakeBackend.new
+    described_class.probe(["wrap-up"], corpus: @corpus, out:, err:, backend:)
+
+    expect(err.string).to match(/wrap-up is a judge rule: this run makes paid calls/)
+    expect(backend.calls).not_to be_empty
+    expect(out.string).to match(/^judge cost, readmes: fake, \d+ requests/)
+    expect(out.string).to match(/^readmes\s+70\s+\d+\s+[\d.]+$/)
+    expect(out.string).to match(%r{^  readmes/a\.md:\d+ \[wrap-up\] The parser reads the file\.})
+  end
+
+  it "prints the regex table and every hit without asking a backend" do
+    out = StringIO.new
+    err = StringIO.new
+    described_class.probe(["phrase-echo"], corpus: @corpus, out:, err:)
+
+    expect(err.string).to be_empty
+    expect(out.string).to match(/^register\s+words\s+hits\s+per 1k$/)
+    expect(out.string).to match(/^incidents\s+70\s+\d+\s+[\d.]+$/)
+  end
+
+  it "refuses an unknown rule id" do
+    expect { described_class.probe(["no-such-rule"], corpus: @corpus) }.to raise_error(ArgumentError, /unknown rule: no-such-rule/)
+  end
+
+  it "takes the same judge sample every time, within the word budget, each text a prefix of its file" do
+    stub_const("ProbeEng::JUDGE_SAMPLE_WORDS", 50)
+    sample = described_class.judge_sample(@corpus, "design")
+
+    expect(described_class.judge_sample(@corpus, "design")).to eq(sample)
+    expect(sample.sum { |_label, text| text.split.size }).to be <= 50
+    sample.each { |label, text| expect(File.read(File.join(@corpus, label))).to start_with(text) }
+  end
+end
