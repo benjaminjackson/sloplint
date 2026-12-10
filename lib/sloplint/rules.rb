@@ -3402,30 +3402,32 @@ module Sloplint
       # lexical verb from any other word, so the narrowing has to come from
       # what surrounds the subject, not from the verb.
       #
-      # Two other frames were probed and cut, both for the same reason: a
-      # regex can't tell a report of a real, specific absence from the
-      # vague version the tell is aimed at.
-      #   - "No" plus a common noun carrying the role ("No vendor holds a
-      #     contract.") looked like the same kind of narrowing, but it is
-      #     indistinguishable from the ordinary way English negates a
-      #     subject -- "No installation is necessary.", "No magic is
-      #     involved.", "No exceptions are raised on HTTP timeouts." are
-      #     three hits from a 266k-word read of installed gems' READMEs,
-      #     all fair, none of them slop. On RAID it fired at or above the
-      #     model rate in every domain that had any hits at all.
-      #   - A bare pronoun with a prepositional phrase before the verb
-      #     ("Nobody on the on-call page owns the service.") looked
-      #     narrower, since the PP seemed to be dressing up a vague
-      #     subject. It isn't: "Nobody on the team has reviewed the
-      #     migration yet.", "Nothing in the runbook mentions this failure
-      #     mode." and "No one from the platform team joined the
-      #     postmortem." have the same shape and are exactly the opposite
-      #     of the tell -- a real, specific absence, with the PP naming the
-      #     scope. Nothing here can tell those apart from "Nobody on the
-      #     on-call page owns the service.", which has the identical shape.
-      # Neither frame has a structural narrowing left to try that does not
-      # become a word or exception list, so both ship cut rather than
-      # forced; the maintainer's cases may need a judge rule instead.
+      # A third frame is "No" plus a common noun carrying the role ("No
+      # vendor holds a contract."): capital "No" at a clause start (the
+      # frame-1 set, conjunctions included), then a lowercase word other
+      # than "one", with at least three more words before the sentence
+      # ends. A shorter run is usually a verbless fragment or a sign ("No
+      # answer.", "No milk either.", "No parking on Sundays."), not a
+      # clause with a subject; the count is structure, not a word list. It
+      # costs some fair hits ("No known failure modes."). It is held
+      # case-sensitive with (?-i:...), so a lowercase "no" inside a clause
+      # ("two real roots and no real numbers") is an object, not a
+      # subject, and stays out. Read in
+      # design documents, READMEs and reference documentation, most of its
+      # hits were ones a reader would rewrite to name what is missing.
+      #
+      # One other frame was probed and cut: a bare pronoun with a
+      # prepositional phrase before the verb ("Nobody on the on-call page
+      # owns the service.") looked narrower, since the PP seemed to be
+      # dressing up a vague subject. It isn't: "Nobody on the team has
+      # reviewed the migration yet.", "Nothing in the runbook mentions this
+      # failure mode." and "No one from the platform team joined the
+      # postmortem." have the same shape and are exactly the opposite of
+      # the tell -- a real, specific absence, with the PP naming the scope.
+      # Nothing here can tell those apart from "Nobody on the on-call page
+      # owns the service.", which has the identical shape, and there is no
+      # structural narrowing left to try that does not become a word or
+      # exception list, so it ships cut.
       #
       # A clause starts at the beginning of the text, at a full stop,
       # question mark, exclamation mark, semicolon or colon, or at a line
@@ -3482,8 +3484,11 @@ module Sloplint
                   (?:(?:does|do|did|has|have|had|is|are|was|were)[ \t]+not|(?:doesn|don|didn|hasn|haven|hadn|isn|aren|wasn|weren)['’]t)
                   (?>(?:[ \t]+[\w'’-]+){1,10})
                   (?:[.!?]|,[ \t]+(?:and|but|or|so|yet|nor)\b|[,;:])
+                |
+                (?:\A|(?<=[.;:!?\n])[ \t]*|\b(?:and|but|or|so|yet|nor)\b[ \t]+)\K(?:[*_]{1,2})?
+                  (?-i:\bNo[ \t]+(?!one\b)[a-z][\w\/-]*)(?=(?:[ \t]+[^\s.!?]+){3})
                 /ix,
-      message: '"Nothing/Nobody/No one" as the subject names no one and nothing specific.',
+      message: '"Nothing/Nobody/No one/No X" as the subject names no one and nothing specific.',
       suggestion: "Name the specific thing that is missing, or who is responsible for it.",
       examples_bad: [
         "Nothing is deployed and nothing is queued.",
@@ -3494,7 +3499,10 @@ module Sloplint
         # A longer relative-clause tail than three words.
         "One rule holds every release: nothing ships that does not pass the full suite first.",
         # A markdown emphasis marker opening the sentence.
-        "*Nothing is queued and nothing is running on the batch cluster tonight."
+        "*Nothing is queued and nothing is running on the batch cluster tonight.",
+        # "No" plus a common noun as the subject.
+        "No vendor holds a contract.",
+        "The rollout went out on Tuesday. No regressions were reported by the canary."
       ],
       examples_ok: [
         # The bare pronoun and a plain verb, with neither of the two frames.
@@ -3509,12 +3517,18 @@ module Sloplint
         "The team reviewed the proposal and nothing else mattered.",
         # "and" joining two noun phrases inside one clause ("has two real
         # roots and no real numbers"), not opening a second clause -- the
-        # conjunction clause-start is frame 1's alone. Also pins the cut
-        # "No" + noun frame: this stays quiet without it.
+        # conjunction clause-start is frame 1's alone, and the "No" + noun
+        # frame wants a capital "No", so a lowercase object stays quiet.
         "The equation has two real roots and no real numbers outside that range.",
-        # The cut "No" + noun frame's own shape, left quiet on purpose: a
-        # determiner and a common noun, not one of the pronouns.
-        "No vendor holds a contract.",
+        # "No" + noun needs a clause start: mid-clause it is an object.
+        "Set the flag to No to skip the check.",
+        # "No" as an answer, followed by a comma, and "No one" are not the frame.
+        "No, the cache is not shared.",
+        # A "No" + noun fragment or sign, under three more words before the
+        # sentence ends.
+        "No answer.",
+        "There was no bread. No milk either.",
+        "No parking on Sundays.",
         # The cut PP frame's shape: a real, specific absence, the
         # prepositional phrase naming the scope, not a vague subject
         # dressed up to look concrete. The maintainer's own examples.
@@ -3523,6 +3537,7 @@ module Sloplint
         "No one from the platform team joined the postmortem."
       ],
       rationale: "A negative pronoun standing as the subject names nothing specific, and a " \
+                 "'No' with a noun says what is absent without saying what is there instead. A " \
                  "sentence built to look concrete around it -- a paired clause, a negated " \
                  "relative clause -- reads as if it said something when the subject still " \
                  "names no one and nothing. Bare 'Nothing happened' is ordinary prose and is " \

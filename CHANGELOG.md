@@ -253,6 +253,12 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   now has a minimum: fewer than five hits read in the engineering register
   is too few to decide, and the rule stays as it is. The gate covers the
   judge rules too.
+- `negative-subject` now also flags "No" and a common noun as the subject
+  of a clause ("No vendor holds a contract."). The frame was cut before
+  because people write it too; read in the engineering register, 14 of 21
+  hits were fair, so it is back. It needs three more words after the noun
+  before the sentence ends, so a fragment or a sign ("No parking on
+  Sundays.") is left alone.
 - `rule-of-three` now runs by default, at `medium` confidence and `info`
   severity. Its note is a prompt, not a verdict: the reader keeps a triplet
   that names three real things and rewrites one whose third item is there
