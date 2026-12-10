@@ -249,6 +249,10 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### Changed
 
+- `rule-of-three` now runs by default, at `medium` confidence and `info`
+  severity. Its note is a prompt, not a verdict: the reader keeps a triplet
+  that names three real things and rewrites one whose third item is there
+  for cadence. This is the maintainer's call, not the fair-hit gate.
 - Code is never linted. `sloplint check`, with or without `--judge`, now
   blanks fenced code, inline code, HTML comments and URLs on every run, as
   `--markdown` used to. The flag is still accepted and changes nothing.

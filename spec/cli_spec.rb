@@ -256,50 +256,55 @@ RSpec.describe Sloplint::CLI do
     end
 
     it "runs off-by-default rules only when selected" do
-      text = "It was fast, cheap, and simple."
+      text = "This is a genuinely hard problem."
       _, default_out = run(["-o", "json", "check", "-"], stdin_text: text)
-      expect(JSON.parse(default_out).map { |n| n["rule"] }).not_to include("rule-of-three")
+      expect(JSON.parse(default_out).map { |n| n["rule"] }).not_to include("genuinely")
 
-      _, selected_out = run(["-o", "json", "check", "--select", "rule-of-three", "-"], stdin_text: text)
-      expect(JSON.parse(selected_out).map { |n| n["rule"] }).to include("rule-of-three")
+      _, selected_out = run(["-o", "json", "check", "--select", "genuinely", "-"], stdin_text: text)
+      expect(JSON.parse(selected_out).map { |n| n["rule"] }).to include("genuinely")
     end
 
-    it "selecting a category runs only that category's default-on rules, not rule-of-three" do
-      text = "It was fast, cheap, and simple."
-      _, out = run(["-o", "json", "check", "--select", "cadence", "-"], stdin_text: text)
-      expect(JSON.parse(out).map { |n| n["rule"] }).not_to include("rule-of-three")
-    end
-
-    it "selecting rule-of-three by id runs it even though its category is not fully selected" do
-      text = "It was fast, cheap, and simple."
-      _, out = run(["-o", "json", "check", "--select", "rule-of-three", "-"], stdin_text: text)
+    it "runs rule-of-three by default, since it sits at medium confidence" do
+      _, out = run(["-o", "json", "check", "-"], stdin_text: "It was fast, cheap, and simple.")
       expect(JSON.parse(out).map { |n| n["rule"] }).to include("rule-of-three")
+    end
+
+    it "selecting a category runs only that category's default-on rules, not genuinely" do
+      text = "This is a genuinely hard problem."
+      _, out = run(["-o", "json", "check", "--select", "self-rating", "-"], stdin_text: text)
+      expect(JSON.parse(out).map { |n| n["rule"] }).not_to include("genuinely")
+    end
+
+    it "selecting genuinely by id runs it even though its category is not fully selected" do
+      text = "This is a genuinely hard problem."
+      _, out = run(["-o", "json", "check", "--select", "genuinely", "-"], stdin_text: text)
+      expect(JSON.parse(out).map { |n| n["rule"] }).to include("genuinely")
     end
   end
 
   describe "--strict" do
     it "runs the off-by-default rules" do
-      _, out = run(["-o", "json", "check", "--strict", "-"], stdin_text: "It was fast, cheap, and simple.")
-      expect(JSON.parse(out).map { |n| n["rule"] }).to include("rule-of-three")
+      _, out = run(["-o", "json", "check", "--strict", "-"], stdin_text: "This is a genuinely hard problem.")
+      expect(JSON.parse(out).map { |n| n["rule"] }).to include("genuinely")
     end
 
     it "still honours --ignore" do
-      _, out = run(["-o", "json", "check", "--strict", "--ignore", "rule-of-three", "-"],
-                   stdin_text: "It was fast, cheap, and simple.")
-      expect(JSON.parse(out).map { |n| n["rule"] }).not_to include("rule-of-three")
+      _, out = run(["-o", "json", "check", "--strict", "--ignore", "genuinely", "-"],
+                   stdin_text: "This is a genuinely hard problem.")
+      expect(JSON.parse(out).map { |n| n["rule"] }).not_to include("genuinely")
     end
 
     it "with --select and a category, includes the category's off-by-default rules too" do
-      _, out = run(["-o", "json", "check", "--strict", "--select", "cadence", "-"],
-                   stdin_text: "It was fast, cheap, and simple.")
-      expect(JSON.parse(out).map { |n| n["rule"] }).to include("rule-of-three")
+      _, out = run(["-o", "json", "check", "--strict", "--select", "self-rating", "-"],
+                   stdin_text: "This is a genuinely hard problem.")
+      expect(JSON.parse(out).map { |n| n["rule"] }).to include("genuinely")
     end
   end
 
   describe "check options before the command word" do
     it "accepts --strict without `check`, since check is the default" do
-      _, out = run(["-o", "json", "--strict", "-"], stdin_text: "It was fast, cheap, and simple.")
-      expect(JSON.parse(out).map { |n| n["rule"] }).to include("rule-of-three")
+      _, out = run(["-o", "json", "--strict", "-"], stdin_text: "This is a genuinely hard problem.")
+      expect(JSON.parse(out).map { |n| n["rule"] }).to include("genuinely")
     end
 
     it "accepts --markdown with a value-taking option after it" do
@@ -391,7 +396,7 @@ RSpec.describe Sloplint::CLI do
     # Confidence replaces it: "low" is what keeps a rule out of the default run.
     it "reports confidence in the json catalog, and nothing else about the default run" do
       _, out = run(["rules", "--json"])
-      entry = JSON.parse(out).find { |r| r["id"] == "rule-of-three" }
+      entry = JSON.parse(out).find { |r| r["id"] == "genuinely" }
       expect(entry["confidence"]).to eq("low")
       expect(entry.keys).to contain_exactly("id", "category", "severity", "confidence",
                                             "message", "rationale", "suggestion")
@@ -399,13 +404,13 @@ RSpec.describe Sloplint::CLI do
 
     it "shows a confidence column in the text listing" do
       _, out = run(["rules"])
-      expect(out).to match(/^rule-of-three\s+cadence\s+info\s+low\s+/)
+      expect(out).to match(/^genuinely\s+self-rating\s+info\s+low\s+/)
       expect(out).to match(/^rich-tapestry\s+puffery\s+error\s+high\s+/)
     end
 
     it "names the confidence when it explains a rule" do
-      _, out = run(["explain", "rule-of-three"])
-      expect(out).to include("(cadence, info, low confidence, off by default)")
+      _, out = run(["explain", "genuinely"])
+      expect(out).to include("(self-rating, info, low confidence, off by default)")
     end
 
     it "explains a rule" do
@@ -416,11 +421,11 @@ RSpec.describe Sloplint::CLI do
     end
 
     it "warns on stderr, not stdout, when --strict reports low-confidence notes" do
-      argv = ["check", "--strict", "--select", "rule-of-three", "-o", "json", "-"]
-      _, out, err = run(argv, stdin_text: "It was fast, cheap, and simple.\n")
+      argv = ["check", "--strict", "--select", "genuinely", "-o", "json", "-"]
+      _, out, err = run(argv, stdin_text: "This is a genuinely hard problem.\n")
       expect(err).to include("1 of 1 notes are low confidence (--strict)", "places to look")
       expect { JSON.parse(out) }.not_to raise_error
-      _, _, err = run(argv - ["--strict"], stdin_text: "It was fast, cheap, and simple.\n")
+      _, _, err = run(argv - ["--strict"], stdin_text: "This is a genuinely hard problem.\n")
       expect(err).to be_empty
     end
 

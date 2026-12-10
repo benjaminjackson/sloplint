@@ -20,11 +20,11 @@ RSpec.describe "Sloplint::RULES" do
 
   # Severity is what the construct costs the prose; confidence is how likely a
   # match is a false positive. Only the low-confidence rules stay out of the
-  # default run, so pin exactly which five they are.
-  it "keeps the low-confidence set to the five rules that earn it" do
+  # default run, so pin exactly which four they are.
+  it "keeps the low-confidence set to the four rules that earn it" do
     low = Sloplint::RULES.select { |r| r.confidence == "low" }.map(&:id)
     expect(low).to contain_exactly("epistrophe", "phrase-echo", "genuinely",
-                                   "rule-of-three", "trailing-restatement")
+                                   "trailing-restatement")
   end
 
   # Every category names a rhetorical move, and the split is what the whole
