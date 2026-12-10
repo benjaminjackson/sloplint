@@ -7,6 +7,16 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### [Unreleased]
 
+- `positive-form` now flags a choice already made that names the option
+  turned down and gives no reason ("We went with the managed queue, not a
+  self-hosted broker."). Before, any sentence that said it stated a
+  decision passed, so a contrast written with "chose" was never flagged.
+  A decision that gives its reason still passes, and so does a stated
+  assumption. The triage question has a clause for the same thing, so
+  the sentence is reached inside a long paragraph too. Design documents
+  get a few more notes. Asked once about each of 858 sentences with not,
+  rather than or instead of in public design documents, the rule flagged
+  448 before and 463 after in one run, and 447 and 464 in a second.
 - New judge rule `said-before` (`info`, off by default): a sentence that
   says again what the text above it under the same heading already said,
   such as a closing sentence that names a term an earlier paragraph
