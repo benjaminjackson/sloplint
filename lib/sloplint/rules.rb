@@ -4077,13 +4077,14 @@ module Sloplint
     Rule.new(
       id: "trailing-restatement",
       category: "closer",
-      severity: "warning",
-      confidence: "low",
+      severity: "info",
+      confidence: "medium",
       # The restating tail: "…, which means working through the process
       # rather than around it". A regex sees the connective and not whether
       # the tail says the head again, and the sentence that prompted the rule
       # shares no content words between the two, so no overlap test reaches
-      # it either. Hence off by default.
+      # it either. It runs by default by the maintainer's decision, not the
+      # fair-hit gate, as a prompt: the reader judges each tail.
       #
       # Three connectives, and four participle frames that make the same
       # move. Nothing before the comma is inspected: a gloss ("_ma_, which
@@ -4111,8 +4112,10 @@ module Sloplint
                   |allowing#{WRAP_GAP}+(?:it|them|us|you)#{WRAP_GAP}+to\b
                   |giving#{WRAP_GAP}+(?:them|us|you)#{WRAP_GAP}+(?:more|less|time|room)\b
                   |leaving#{WRAP_GAP}+(?:them|us|you)#{WRAP_GAP}+with(?:out)?\b)/ix,
-      message: "Trailing clause that says the sentence again, or hangs a result off it.",
-      suggestion: "Cut the tail, or if it states a real consequence, make it its own sentence.",
+      message: "A tail that may only say the sentence again. Cut it if it restates the first " \
+               "part or states the obvious; keep it if it gives a consequence, a cost, a number " \
+               "or a definition.",
+      suggestion: "If the tail stays, consider giving it its own sentence with a subject.",
       examples_bad: [
         "We moved the checks into the build step, which means the errors show up before anyone opens a review.",
         "The new queue drains in order, which is to say nothing jumps ahead of an older job.",
@@ -4161,10 +4164,12 @@ module Sloplint
         # A paragraph break is not a comma.
         "The checks moved into the build step\n\nWhich means the errors show up first."
       ],
-      rationale: "The tail after the connective says the head again in other words, and a " \
-                 "model adds one whenever a sentence feels short of a point. Careful writers " \
-                 "use the same connective to state a consequence, and the pattern cannot " \
-                 "tell the two apart, so the rule is off by default."
+      rationale: "The tail after the connective may say the head again in other words, or " \
+                 "state a real consequence. The connective is visible and the restatement is " \
+                 "not, so the rule cannot tell the two apart; it runs at info as a prompt, and " \
+                 "the reader decides. In READMEs and design documents most hits restated the " \
+                 "head (12 of 16); in reference documentation and incident reports none did " \
+                 "(0 of 19)."
     ),
     Rule.new(
       id: "vague-attribution",

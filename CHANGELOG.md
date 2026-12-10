@@ -276,6 +276,10 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   engineering register, it was judged unreliable there, because technical
   documents repeat a three-word phrase on purpose to name a thing the same
   way again.
+- `trailing-restatement` now runs by default, at `medium` confidence and
+  `info` severity (was `warning`). This is the maintainer's call, not the
+  fair-hit gate (12 of 35 hits were fair): the note is a prompt, and its
+  message says when to cut the tail and when to keep it.
 - `rule-of-three` now runs by default, at `medium` confidence and `info`
   severity. Its note is a prompt, not a verdict: the reader keeps a triplet
   that names three real things and rewrites one whose third item is there
