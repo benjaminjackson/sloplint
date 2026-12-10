@@ -7,6 +7,9 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### [Unreleased]
 
+- `stated-stakes` now runs by default, at `medium` confidence. Read in the
+  engineering register, 13 of the 18 hits were fair, so the fair-hit gate
+  puts it on. Severity stays `info`.
 - Code is never linted. `sloplint-judge check` now blanks code, HTML
   comments and URLs, and drops front matter, indented code blocks and lone
   HTML or code-span lines, on every run, as `--markdown` used to. The flag

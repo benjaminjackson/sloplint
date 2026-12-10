@@ -390,7 +390,7 @@ module Sloplint
         rationale: "A claim handed to experts, studies or many is a claim the reader cannot check and the writer has not owned. The regex catalog's vague-attribution sees three fixed frames; this is the reading of who is being cited, so \"studies show\" and \"research suggests\" and a bare \"many believe\" are caught and a source the register names by convention, officials, a spokesperson, the company, is not. Two levels. Info because news attributes to unnamed officials by convention, and an abstract to prior work, and the rule must let both through. An appeal to what is \"known\" hands the claim to everyone, and so to no one."
       ),
       Rule.new(
-        id: "stated-stakes", category: "sentence", unit: :sentence, severity: "info", confidence: "low",
+        id: "stated-stakes", category: "sentence", unit: :sentence, severity: "info", confidence: "medium",
         question: {
           "type" => "score",
           "instructions" => "If `target` says something matters, does it say why, for %{register}?",
