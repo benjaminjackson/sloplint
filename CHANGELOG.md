@@ -272,6 +272,10 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `epistrophe` now runs by default, at `medium` confidence. Read in the
   engineering register, 11 of 20 hits were fair, just over half. Severity
   stays `info`.
+- `phrase-echo` stays off by default, for a new reason: read in the
+  engineering register, it was judged unreliable there, because technical
+  documents repeat a three-word phrase on purpose to name a thing the same
+  way again.
 - `rule-of-three` now runs by default, at `medium` confidence and `info`
   severity. Its note is a prompt, not a verdict: the reader keeps a triplet
   that names three real things and rewrites one whose third item is there

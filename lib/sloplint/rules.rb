@@ -410,8 +410,11 @@ module Sloplint
       # self-repeat is deliberate, and "re-shared" is not "shared". One
       # backreference per word so either occurrence may be hard-wrapped.
       #
-      # Off by default: in reference prose the rate runs to thousands per
-      # million words, all of it terms of art and running epithets.
+      # Off by default, on the maintainer's reading of its hits in the
+      # engineering register: a technical document repeats a three-word
+      # phrase on purpose, so the reader sees a thing named the same way
+      # again, and the pattern cannot tell that from a phrase reused for
+      # no reason.
       pattern: /(?<![\p{Word}'’-])
                 (?=(?:[\w'’-]+(?:[ \t ]{1,2}|\r?\n(?![ \t ]*\r?\n)[ \t ]{0,4})){0,2}[a-z]{6,}(?![\w'’-]))
                 ([a-z][\w'’-]{3,})(?:[ \t ]{1,2}|\r?\n(?![ \t ]*\r?\n)[ \t ]{0,4})

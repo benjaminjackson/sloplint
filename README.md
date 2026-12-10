@@ -281,7 +281,7 @@ The `low` rules are **off by default**, because not more than half of the hits r
 
 - `genuinely` flags every occurrence of the word. As an intensifier it rates the writer's sincerity, but it still does real work when it draws a contrast, and nothing in the sentence separates the two.
 - `trailing-restatement` flags the "…, which means …" tail and the participles that hang a result off the sentence ("…, making it easier"). The connective is visible and the restatement is not, so a real consequence trips it too.
-- `phrase-echo` flags a three-word phrase that comes back within a few hundred words. A term of art comes back because it must, and the pattern cannot tell one from a phrase the writer coined.
+- `phrase-echo` flags a three-word phrase that comes back within a few hundred words. Its hits were not counted one by one: read in the engineering register, it was judged unreliable there, because a technical document repeats a phrase on purpose so the reader sees a thing named the same way, and the pattern cannot tell that from a phrase the writer reused for no reason.
 
 They run when you name them (`sloplint check --select genuinely -`), or when you pass `--strict`. Naming a category in `--select` turns on that category's other rules only; naming a rule's id runs it regardless. `--strict` on its own runs the whole catalog, but alongside `--select` it only widens the named categories to include their low-confidence rules. `sloplint rules --json` lists every rule's `severity`, `confidence` and `rationale`, so an agent can tell which rules are off by default without reading this file.
 
