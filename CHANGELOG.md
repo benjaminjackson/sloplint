@@ -10,7 +10,9 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Code is never linted. `sloplint-judge check` now blanks code, HTML
   comments and URLs, and drops front matter, indented code blocks and lone
   HTML or code-span lines, on every run, as `--markdown` used to. The flag
-  is still accepted and changes nothing.
+  is still accepted and changes nothing. `Judge::Engine.scan` now defaults
+  to `markdown: true` too, so `script/calibrate` and `script/score-labels`
+  skip code; pass `markdown: false` for the old reading.
 - `docs/SPEC.md`, `docs/JUDGE.md` and `CLAUDE.md` now state one gate for
   every rule. A rule exists when a reader shown a flagged unit agrees it
   should go, whoever wrote it. It is on by default when more than half of
@@ -250,6 +252,9 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - Code is never linted. `sloplint check`, with or without `--judge`, now
   blanks fenced code, inline code, HTML comments and URLs on every run, as
   `--markdown` used to. The flag is still accepted and changes nothing.
+  `Engine.scan` and `Split.paragraphs` and `Split.headings` now default to
+  `markdown: true`, so a library caller and `script/probe-raid` skip code
+  too; pass `markdown: false` for the old reading.
 
 ## [0.11.0] - 2026-11-23
 

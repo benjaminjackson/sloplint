@@ -445,8 +445,8 @@ The mark itself.
 
 Code is never linted. Every check blanks out fenced code (```` ``` ````), inline code (`` ` ``), HTML
 comments (`<!-- -->`), and URLs before scanning, replacing them with same-length whitespace so line/column
-stay correct. `--markdown` is still accepted and changes nothing. `Engine.scan` keeps `markdown: false`
-as its default, so a caller of the library that wants plain-text mode still has it.
+stay correct. `--markdown` is still accepted and changes nothing. Code is skipped everywhere by
+default: `Engine.scan` blanks it too unless a caller passes `markdown: false`.
 
 ## Agent-first help text
 

@@ -239,7 +239,7 @@ module Sloplint
         sources << [path == "-" ? "-" : path, text]
       end
 
-      # Tested on the raw text, before --markdown blanks code and URLs: a file
+      # Tested on the raw text, before the check blanks code and URLs: a file
       # that holds only a fenced code block did arrive, and scanning it clean
       # is right. Nothing arriving at all is the trap -- the same one a
       # mistyped rule id sets, and it exits 2 for the same reason.

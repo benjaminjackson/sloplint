@@ -99,11 +99,11 @@ That gives you `bundle exec sloplint check ...` and a library. The engine is a p
 ```ruby
 require "sloplint"
 
-notes = Sloplint::Engine.scan(draft, markdown: true)
+notes = Sloplint::Engine.scan(draft)
 notes.map(&:to_h)   # the same hashes -o json prints
 ```
 
-`Sloplint::Judge::Engine.scan(draft, markdown: true)` runs the judge rules. In a request path they cost what the regex rules do not: a network call to TypeSafe, a second or two per document, and money per run. The regex rules cost none of that, so reach for them inline and keep the judge rules for a background job, a review step or a test. If all you want is the command, `require: false` in a `:development` group keeps both out of the app.
+`Sloplint::Judge::Engine.scan(draft)` runs the judge rules. Both skip code by default. In a request path they cost what the regex rules do not: a network call to TypeSafe, a second or two per document, and money per run. The regex rules cost none of that, so reach for them inline and keep the judge rules for a background job, a review step or a test. If all you want is the command, `require: false` in a `:development` group keeps both out of the app.
 
 ## What it catches, and what it doesn't
 

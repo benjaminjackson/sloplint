@@ -12,8 +12,8 @@ module Sloplint
   # matching a pattern across the whole text. See docs/JUDGE.md "Splitting".
   module Split
     # text is the span as the file has it, which is what a note quotes.
-    # asked is the same span with what --markdown skips taken out, which is
-    # what the model is shown. They are the same string without --markdown.
+    # asked is the same span with fenced code and HTML comments taken out, which is
+    # what the model is shown. They are the same string with markdown: false.
     Sentence = Data.define(:offset, :length, :text, :asked)
     # item is true for a list item or a callout kept as prose: it is a unit
     # of its own, and the judge asks its sentence questions about it but no
@@ -118,7 +118,7 @@ module Sloplint
     # prose. Three kinds come back, each as a unit of its own with only its
     # marker blanked, and marked item: a list item that holds a sentence, a
     # callout blockquote ("> [!NOTE]", "> **Warning:**"), and a table body
-    # cell that holds a sentence. markdown additionally blanks fenced code, HTML
+    # cell that holds a sentence. markdown, on by default, also blanks fenced code, HTML
     # comments and URLs before splitting, and the furniture that only shows
     # once a document is read as Markdown: front matter, an indented code
     # block, a lone HTML tag line, and a line that is only a code span or a
@@ -126,7 +126,7 @@ module Sloplint
     # from the original at the same offsets, so an excerpt is always a
     # string that is in the file. Blanking is character for character, so
     # the offsets agree.
-    def paragraphs(text, markdown: false)
+    def paragraphs(text, markdown: true)
       scan, asked, units = blank_furniture(markdown ? blank(text) : text, markdown ? blank_blocks(text) : text, markdown:)
       # A document with nothing to leave out is asked about as written, and
       # then every text is cut once instead of twice.
@@ -195,7 +195,7 @@ module Sloplint
     end
 
     # Every heading of the document, in order, each with the section under
-    # it. markdown: find headings on the copy with fenced code and comments
+    # it. markdown (on by default): find headings on the copy with fenced code and comments
     # blanked, so a "#" comment in a code block is not one, and leave out the
     # lines of YAML front matter, where "title: x" over a closing "---" would
     # read as a setext heading. The texts are cut from the original at the
@@ -203,7 +203,7 @@ module Sloplint
     # "#" with nothing after it is not a heading, and neither is "#tag".
     # This is the one place that decides what a heading is: the judge reads
     # its section limits for earlier text from the same list.
-    def headings(text, markdown: false)
+    def headings(text, markdown: true)
       source = markdown ? blank(text) : text
       # Keyed by the start of the heading's line, so a line that both
       # patterns match ("# Title" over a "---") is one heading, the ATX one.
@@ -308,7 +308,7 @@ module Sloplint
     end
 
     # The copy the model is shown: fenced code and HTML comments go, because
-    # --markdown says they do, and a code span or URL stays as written,
+    # code is never linted, and a code span or URL stays as written,
     # because it is a word of its sentence and the model has to read it.
     def blank_blocks(text)
       text.gsub(Engine::MARKDOWN_NOISE) do |s|

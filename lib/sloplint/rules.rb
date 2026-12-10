@@ -42,8 +42,8 @@ module Sloplint
   # apostrophe ends the closer only after a gap, since with no gap it is
   # part of the compound; an opening delimiter after a gap (an emphasis
   # marker, a backtick, a quote, a bracket) is not an end either, since it
-  # opens the next word ("value *chain*", "fix `list`"). Under --markdown
-  # a code span is blanked to spaces and the tail after it reads as the
+  # opens the next word ("value *chain*", "fix `list`"). Every check
+  # blanks a code span to spaces, and the tail after it reads as the
   # closer's; that is the blanking's cost, not this one's. A numbered list
   # item on the next line ends the closer like a bullet does. Prepositions
   # stay tails although "value at risk" and "value for money" name things;
@@ -123,7 +123,7 @@ module Sloplint
       # text at all. A link must START a sentence, so an ordinary sentence
       # cannot donate its tail ("There was no bread." + "No milk either." is
       # one sentence and one fragment, not a chain). And the separator is at
-      # most two spaces, so a blanked-out code span or URL under --markdown
+      # most two spaces, so a blanked-out code span or URL
       # cannot silently weld two distant fragments together. Links may cross a
       # hard-wrapped newline (\r\n included) but never a paragraph break.
       pattern: /(?:^|(?<=[.;!?])[ \t]{1,2})\K
@@ -345,7 +345,7 @@ module Sloplint
       # second clause is five to sixty characters with no internal
       # punctuation, opening on a word, with whitespace runs capped at two
       # spaces (or a hard wrap with a small indent), so a code span or URL
-      # blanked by --markdown cannot weld a false repeat. Off by default:
+      # blanked before the scan cannot weld a false repeat. Off by default:
       # this is a named figure that Emerson and Marcus Aurelius use on
       # purpose, and on Hacker News most hits are ordinary phrase reuse
       # ("what we said, not what the minutes say we said"), so the rate is
@@ -396,7 +396,7 @@ module Sloplint
       # word drops the contractions and hyphenated compounds that would
       # otherwise pass on characters alone, case drops the names and
       # headings. The gaps inside the phrase are capped at two spaces, as
-      # in epistrophe, so a code span blanked by --markdown cannot weld two
+      # in epistrophe, so a code span blanked before the scan cannot weld two
       # words into a phrase.
       #
       # The window is a lazy walk of word steps in an atomic group, so
@@ -455,7 +455,7 @@ module Sloplint
         "The shared review checklist grew, and then both shared review checklists grew.",
         "The auto-generated review checklist was long. The hand-generated review checklist was longer.",
         "We use a shared review checklist daily. Nobody re-shared review checklist edits.",
-        # A run of spaces where --markdown blanked a code span does not weld a phrase.
+        # A run of spaces where the scan blanked a code span does not weld a phrase.
         "We keep a shared          review checklist here. Everyone edits the shared review checklist first.",
         # List items and table rows are furniture, not prose.
         "- shared review checklist covers pull requests\n- shared review checklist covers deploys",
@@ -2646,7 +2646,7 @@ module Sloplint
       # The same exclusion as its own sentence: "Return the JSON. Nothing
       # else." Built on the no-x-no-y-frag template -- the fragment must start
       # at a sentence boundary and the separator is at most two spaces or one
-      # hard-wrapped newline, so a blanked code span under --markdown cannot
+      # hard-wrapped newline, so a blanked code span cannot
       # weld two distant sentences together, and a paragraph break stops it.
       #
       # Two guards past that. The fragment must open with a capital letter,
@@ -3589,7 +3589,7 @@ module Sloplint
       # must follow, so the same sentence mid-paragraph, or a bullet followed
       # by another bullet, is just a sentence. Both sentences may cross a
       # hard-wrapped newline. Whitespace inside the long sentence is capped at
-      # two spaces a run, so a URL or code span blanked by --markdown cannot
+      # two spaces a run, so a URL or code span blanked before the scan cannot
       # manufacture the sixty characters. The gap between the two sentences
       # is one or two spaces, and the closer needs at least two words.
       #
@@ -3755,7 +3755,7 @@ module Sloplint
       # the short tail of a hard-wrapped long sentence never opens one; it
       # may cross a hard-wrapped newline but not a paragraph break, and the
       # indent after a newline is at most four spaces, so a URL or code span
-      # blanked by --markdown cannot weld two sentences. A list marker may
+      # blanked before the scan cannot weld two sentences. A list marker may
       # open the run, but consecutive bullets are a list, not staccato.
       #
       # Dialogue is excluded by the boundary: a closing quote after the stop
