@@ -7,6 +7,10 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### [Unreleased]
 
+- `matched-shape` is split into two rules, each asking one question:
+  `corrective-contrast`, a contrast whose denied half denies nothing a
+  reader held, and `padded-series`, a pair or triple of near-synonyms.
+  Both are off by default (`low`).
 - `stated-stakes` now runs by default, at `medium` confidence. Read in the
   engineering register, 13 of the 18 hits were fair, so the fair-hit gate
   puts it on. Severity stays `info`.
