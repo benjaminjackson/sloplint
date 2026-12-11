@@ -28,9 +28,9 @@ RSpec.describe Sloplint::Judge::Engine do
 
   # A paragraph rule asks how a paragraph opens or how it ends, and a
   # paragraph of one or two sentences has no answer to give. --strict used to
-  # ask anyway; it now widens the sentence rules and leaves this gate where it
-  # is, so the short paragraphs are still read, by the rules that can read
-  # them, and the requests that had no answer are not paid for.
+  # ask anyway; it now leaves this gate where it is, so the short paragraphs
+  # are read by the sentence rules, and the requests that had no answer are
+  # not paid for.
   it "skips paragraphs under three sentences, under --strict as well" do
     described_class.scan(text, rules: [para_rule], backend: flag_all)
     expect(flag_all.calls.map { |s, _| s["sentence_count"] }.uniq).to eq([3])
@@ -39,17 +39,31 @@ RSpec.describe Sloplint::Judge::Engine do
     expect(strict.calls.map { |s, _| s["sentence_count"] }).to eq([3])
   end
 
-  it "runs sentence rules in flagged paragraphs and in the short ones no paragraph rule saw" do
+  it "runs sentence rules on every sentence, in flagged paragraphs and unflagged ones alike" do
     long = text + "\nA. B. C. D.\n"
     backend = FakeBackend.new do |state, _n, _q|
       state.key?("target") ? level(0) : (state["paragraph"].include?("In short") ? level(0) : level(2))
     end
     result = described_class.scan(long, rules: [para_rule, sent_rule], backend: backend)
     sentence_calls = backend.calls.map(&:first).uniq.select { |s| s.key?("target") }
-    # 1 + 3 + 2 sentences from the flagged and the short paragraphs; the unflagged four-sentence one is skipped.
-    expect(sentence_calls.size).to eq(6)
-    expect(sentence_calls.none? { |s| s["paragraph"]["sentences"] == %w[A. B. C. D.] }).to be(true)
-    expect(result.notes.map(&:rule).tally).to eq("wrap-up" => 1, "no-news" => 6)
+    # 1 + 3 + 2 + 4: the unflagged four-sentence paragraph is asked too.
+    expect(sentence_calls.size).to eq(10)
+    expect(sentence_calls.count { |s| s["paragraph"]["sentences"] == %w[A. B. C. D.] }).to eq(4)
+    expect(result.notes.map(&:rule).tally).to eq("wrap-up" => 1, "no-news" => 10)
+  end
+
+  # No paragraph rule flags the paragraph, and a default run still asks the
+  # sentence rules about each of its sentences, with no other question in
+  # the paragraph request.
+  it "asks the sentences of an unflagged three-sentence paragraph in a default run, with no triage question" do
+    backend = FakeBackend.new do |state, _n, q|
+      state.key?("target") ? level(0, size: q["criteria"].size) : level(q["criteria"].size - 1, size: q["criteria"].size)
+    end
+    result = described_class.scan("A one. B two. C three.\n", rules: [para_rule, sent_rule], backend: backend)
+    targets = backend.calls.map(&:first).select { |s| s.key?("target") }.map { |s| s["target"] }
+    expect(targets).to include("B two.")
+    expect(backend.calls.flat_map { |_, q| q.keys }).not_to include("sentence-triage")
+    expect(result.notes.map(&:rule).tally).to eq("no-news" => 3)
   end
 
   describe "the earlier text a sentence request carries" do
@@ -121,64 +135,19 @@ RSpec.describe Sloplint::Judge::Engine do
     expect(result.notes.map(&:rule).tally).to eq("no-news" => 3)
   end
 
-  describe "the triage question" do
-    let(:long_para) { "A one. B two. C three. D four.\n" }
-    # Paragraph rules never flag; the triage question answers with `triage`.
-    def backend_with(triage)
-      FakeBackend.new do |state, name, q|
-        if state.key?("target") then level(0)
-        elsif name == Sloplint::Judge::TRIAGE_ID then triage
-        else level(q["criteria"].size - 1)
-        end
-      end
-    end
-
-    it "sends a long paragraph no paragraph rule flagged to the sentence rules" do
-      backend = backend_with(level(0, size: 2))
-      result = described_class.scan(long_para, rules: [para_rule, sent_rule], backend: backend)
-      expect(backend.calls.map(&:first).uniq.count { |s| s.key?("target") }).to eq(4)
-      expect(result.notes.map(&:rule).uniq).to eq(["no-news"])
-    end
-
-    it "makes no note of its own" do
-      backend = backend_with(level(0, size: 2))
-      result = described_class.scan(long_para, rules: [para_rule], backend: backend)
-      expect(result.notes).to be_empty
-    end
-
-    it "holds a paragraph back on a low-confidence flag" do
-      backend = backend_with(level(0, size: 2, confidence: 0.3))
-      described_class.scan(long_para, rules: [para_rule, sent_rule], backend: backend)
-      expect(backend.calls.none? { |s, _| s.key?("target") }).to be(true)
-    end
-
-    it "holds a paragraph back on a tie, which has no most likely level" do
-      backend = backend_with([[0.5, 0.5], 0.9])
-      described_class.scan(long_para, rules: [para_rule, sent_rule], backend: backend)
-      expect(backend.calls.none? { |s, _| s.key?("target") }).to be(true)
-    end
-
-    it "is not asked under --strict or when the run has no sentence rule" do
-      [[[para_rule, sent_rule], true], [[para_rule], false]].each do |rules, strict|
-        backend = backend_with(level(0, size: 2))
-        described_class.scan(long_para, rules:, backend:, strict:)
-        paragraph_calls = backend.calls.reject { |s, _| s.key?("target") }
-        expect(paragraph_calls.flat_map { |_, q| q.keys }).not_to include(Sloplint::Judge::TRIAGE_ID)
-      end
-    end
-  end
-
   it "runs sentence rules everywhere when the run has no paragraph rule" do
     described_class.scan(text, rules: [sent_rule], backend: flag_all)
     expect(flag_all.calls.map(&:first).uniq.size).to eq(6)
   end
 
-  it "does not let a dropped low-confidence paragraph flag open its sentences" do
+  it "makes no note of a low-confidence answer in a default run, paragraph or sentence" do
     one_para = "First fact here. Second fact here. In short, facts matter.\n"
-    backend = FakeBackend.new { |state, _n, _q| state.key?("target") ? level(0) : level(0, confidence: 0.3) }
+    backend = FakeBackend.new { |_s, _n, q| level(0, size: q["criteria"].size, confidence: 0.4) }
     result = described_class.scan(one_para, rules: [para_rule, sent_rule], backend: backend)
     expect(result.notes).to be_empty
-    expect(backend.calls.none? { |s, _| s.key?("target") }).to be(true)
+    expect(result.left_out).to eq(0)
+    # The sentences are still asked; only the answer is dropped.
+    expect(backend.calls.count { |s, _| s.key?("target") }).to eq(3)
   end
 
   it "keeps the context window on the sentence under --markdown, with the excerpt as written" do
@@ -576,11 +545,18 @@ RSpec.describe Sloplint::Judge::Engine do
       expect(result.left_out).to eq(7)
     end
 
-    it "still opens the paragraph to the sentence rules when its note does not repeat" do
-      backend = flaky(again: false, sentences: false)
-      described_class.scan(text, rules: [para_rule, sent_rule], backend:)
-      targets = backend.calls.map(&:first).select { |s| s.key?("target") }.map { |s| s["target"] }
-      expect(targets).to include("In short, facts matter.")
+    it "leaves out a sentence note in an unflagged paragraph that the second ask does not repeat" do
+      asked = Hash.new(0)
+      backend = FakeBackend.new do |state, name, q|
+        size = q["criteria"].size
+        next level(size - 1, size:) unless state.key?("target")
+
+        asked[[state, name]] += 1
+        asked[[state, name]] == 1 ? level(0, size:) : level(size - 1, size:)
+      end
+      result = described_class.scan("A one. B two. C three.\n", rules: [para_rule, sent_rule], backend:)
+      expect(result.notes).to be_empty
+      expect(result.left_out).to eq(3)
     end
 
     it "asks once under --strict and keeps every note" do

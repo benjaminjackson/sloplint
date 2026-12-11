@@ -696,7 +696,7 @@ module Sloplint
           "### v2.4.1\n\n- Fix a crash when the log file is missing.\n- Accept a trailing slash in the base URL.",
           "# Acme\n\nAcme parses CSV files into typed rows. It needs Ruby 3.2 or later.",
           # A placeholder: a heading with nothing under it yet.
-          "## Then"
+          "## Supported file types"
         ],
         rationale: "A heading that ranks its section or tells the reader how to read it spends its words on the reader's route through the page and leaves the section unnamed. The same wording over a section that is no walk-through promises what the page does not deliver."
       ),
@@ -707,7 +707,7 @@ module Sloplint
           "instructions" => "Judge the heading's own words only, for %{register}: are they built on rejecting one idea to put another in its place? A contrast, a denial or a criticism in the section does not make the heading a reframe.",
           "criteria" => [
             { "what" => "The heading is built on what its subject is not: it denies one thing to name another, or names a move from a worse state to a better one as a slogan, with no subject doing it and nothing measured. A claim followed by a comma and a denial of a rival also counts, when it is not an instruction.",
-              "examples" => ["Not a tool. A system.", "Beyond uptime", "From chaos to clarity", "Culture ships the product, not process"] },
+              "examples" => ["Not a tool. A system.", "Beyond uptime", "From chaos to clarity", "Memory is the bottleneck, not CPU"] },
             { "what" => "The heading names its subject directly, whatever the section goes on to deny or contrast. A plain factual contrast between two things the section compares is fine, and so is an instruction that names the option to use and the one to avoid. A heading that reports what a named subject did or measured, with the before and the after it measured, reports the section's result and is on this side.",
               "examples" => ["Differences between the v1 and v2 APIs", "Migrating from v1 to v2", "Postgres or MySQL for the job queue", "Use `fetch`, not `[]`", "Versioning", "Error rate fell from 4% to 0.3%"] }
           ]
@@ -720,7 +720,7 @@ module Sloplint
           "## Beyond uptime\n\nThe dashboard tracks error rate, queue depth and p99 latency next to availability. Each has its own alert.",
           "## From noise to signal\n\nThe alert rules drop duplicate pages within five minutes. Only the first page for a host reaches the on-call phone.",
           # A claim, a comma, and a denial of a rival.
-          "## Habits sink a migration, not schemas\n\nThe schema change shipped in a day. Teams kept writing to the old table for three weeks after it."
+          "## Latency is the limit, not throughput\n\nThe service handles 2,000 requests a second on one host. Each request waits 300 ms on the pricing API."
         ],
         examples_ok: [
           "## Differences between the v1 and v2 APIs\n\nv2 returns timestamps in UTC where v1 used the server's local time. v2 also removes the `limit` parameter.",
@@ -791,7 +791,7 @@ module Sloplint
           # The name of a type in a reference list.
           "### Boolean\n\nA boolean field accepts `true` or `false`. Any other value fails validation.",
           # A placeholder: a heading with nothing under it yet.
-          "## Further notes"
+          "## Proxy settings"
         ],
         rationale: "A heading that would fit over a section of any document tells a reader scanning the headings nothing about this one. Standard slots such as an installation or licence section are looked for by name, and are fine."
       ),
@@ -804,7 +804,7 @@ module Sloplint
             { "what" => "The heading is written to hook or sell rather than to name the section: hype, a curiosity gap that holds back what the section is about, false urgency, a promised benefit with no content in it, or a sales verb.",
               "examples" => ["Unlock faster reviews", "Why this changes everything", "The secret to painless migrations", "Quick wins you can't ignore", "Here's the thing"] },
             { "what" => "The heading names the section, states a plain benefit as a fact, or states what a named subject turned up or did, with its count or figure, even when the finding is a surprise.",
-              "examples" => ["Builds take 40 seconds", "How the cache is invalidated", "Faster reviews with the diff view", "Ops counted 12 cron jobs with no owner"] }
+              "examples" => ["Builds take 40 seconds", "How the cache is invalidated", "Faster reviews with the diff view", "The load test hit 4,000 requests a second"] }
           ]
         },
         flag: { level: 0 }, excerpt: :all,
@@ -820,38 +820,10 @@ module Sloplint
           "## How the cache is invalidated\n\nThe cache drops an entry when its source file changes. A full flush happens on every deploy.",
           "## Faster deploys with the build cache\n\nThe pipeline caches the build image between runs. A deploy that took nine minutes now takes three.",
           # A named subject's finding, with its count.
-          "## The audit turned up 31 DNS records with no owner\n\nThe audit matched each record in the zone file to a team. Thirty-one records pointed at hosts no current team runs."
+          "## Profiling showed 70% of build time in one linker step\n\nWe profiled ten CI builds in May. The final link of the server binary took 7 of every 10 minutes."
         ],
         rationale: "A heading written to hook or sell the reader reads as a subject line from someone who wants the click: it promises a benefit or a secret and leaves the section unnamed. A plain benefit stated as a fact is a statement the section can back."
       )
     ].freeze
-
-    # The question a default run adds to every paragraph request, so that the
-    # sentence rules reach a long paragraph no paragraph rule flagged. It is
-    # not a rule: it makes no note, nothing lists or selects it, and a flag
-    # only sends the paragraph's sentences to the sentence rules, which decide
-    # what is reported. So it is asked for recall: a paragraph sent on by
-    # mistake costs a few requests, and a paragraph held back by mistake hides
-    # a tell. See docs/JUDGE.md "Rule catalog".
-    TRIAGE_ID = "sentence-triage"
-    TRIAGE = {
-      "type" => "score",
-      "instructions" => "Does any sentence in this paragraph do something other than state its point plainly, for %{register}?",
-      "criteria" => [
-        { "what" => "At least one sentence, anywhere in the paragraph, does one of these: stacks words that say the same thing where one would do; uses a stock figure of speech; explains or defines something the reader already knows, or tells the reader what they themselves did or said; makes a claim so general it names nothing; grades, praises or draws a moral from the fact it just stated, in a clause like \"which shows\" or \"highlighting\"; hands a claim to unnamed experts, studies, the industry or what is \"known\"; states a general saying where the fact about this case belongs; makes its point through a mirror, a riddle, a held-back answer or a coined figure; makes its claim by saying what something is not (a correction with not, rather than or instead of; nothing, nobody or no X as subject or object; a verb that performs an absence, such as prints nothing or sends no; an instruction not to do something; a choice reported by naming the option that was turned down, such as settled on the smaller venue, not the larger one); or sums up the facts before it as a balanced pair or a twist (good for one case and bad for the other, the same thing that does one job is the thing that undoes it, a single item picked out as what mattered).",
-          "examples" => [
-            "The scheduler moved to the new hosts in March. Swapping it out mid-quarter was always going to be a balancing act. The old hosts were retired in April.",
-            "The import job now validates every row before it writes. Validation is the process of checking that data is correct. Rejected rows go to a separate file.",
-            "The API gateway now rejects requests over 2 MB. Studies show that smaller payloads improve reliability. The limit is set in gateway.yaml.",
-            "The nightly report finished at 02:10, which speaks volumes about how far the pipeline has come. It used to finish after six.",
-            "Each region keeps its own copy of the price list. Updates reach the copies within a minute. The copy that makes reads fast is the same copy that makes a price change slow to land."
-          ] },
-        { "what" => "Every sentence states a fact, decision, step, event or reason about this case in plain words. A quotation that reports what someone said is a fact about what they said.",
-          "examples" => [
-            "The scheduler moved to the new hosts in March. Two jobs failed on the first night because their cron paths were hard-coded. We fixed both paths and the old hosts were retired in April.",
-            "The import job now validates every row before it writes. Rows with a missing account number go to rejected.csv. Support reviews that file each morning."
-          ] }
-      ]
-    }.freeze
   end
 end
