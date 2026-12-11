@@ -669,11 +669,11 @@ module Sloplint
         id: "reading-guide-heading", category: "heading", unit: :heading, severity: "info", confidence: "medium",
         question: {
           "type" => "score",
-          "instructions" => "Judge the heading's own words, for %{register}: do they rank the section, or tell the reader how or in what order to read this document, instead of naming what the section holds? A heading whose topic is reading, order, priority or starting, as a feature of the thing documented, names its section. Read the section only to check that a heading promising a walk-through delivers one.",
+          "instructions" => "Judge the heading's own words, for %{register}: do they rank the section, or tell the reader how or in what order to read this document, instead of naming what the section holds? A heading whose topic is reading, order, priority or starting, as a feature of the thing documented, names its section. Read the section only to check that a heading promising a walk-through delivers one. A heading with nothing under it, not even a subheading, is a placeholder the writer has yet to fill. It names no route through anything, and is on the clean side.",
           "criteria" => [
             { "what" => "The heading ranks the section, or tells the reader how to read it or in what order, or promises a walk-through, and names nothing the section holds. A heading that promises a walk-through over a section that is not one also counts.",
               "examples" => ["The one setting to change first", "The runbook, section by section", "The only check that matters"] },
-            { "what" => "The heading names what the section holds, or what the reader will find or do in it. A name (a project, a version, a value, an option), a task, or a topic that is itself about reading, order or starting (how a library reads rows, the order settings load in) is on this side.",
+            { "what" => "The heading names what the section holds, or what the reader will find or do in it. A name (a project, a version, a value, an option), a task, or a topic that is itself about reading, order or starting (how a library reads rows, the order settings load in) is on this side, and so is a heading that has nothing under it (a placeholder).",
               "examples" => ["Which settings the migration changes", "What to review in the draft", "Steps to restore a backup", "Row-wise reading", "Load order", "v2.4.1", "Start"] }
           ]
         },
@@ -694,7 +694,9 @@ module Sloplint
           "### Load order\n\nSettings load in this order, highest first:\n\n1. Command-line flags.\n2. Environment variables.\n3. The config file.",
           # A name: a version entry, a project title.
           "### v2.4.1\n\n- Fix a crash when the log file is missing.\n- Accept a trailing slash in the base URL.",
-          "# Acme\n\nAcme parses CSV files into typed rows. It needs Ruby 3.2 or later."
+          "# Acme\n\nAcme parses CSV files into typed rows. It needs Ruby 3.2 or later.",
+          # A placeholder: a heading with nothing under it yet.
+          "## Supported file types"
         ],
         rationale: "A heading that ranks its section or tells the reader how to read it spends its words on the reader's route through the page and leaves the section unnamed. The same wording over a section that is no walk-through promises what the page does not deliver."
       ),
@@ -704,10 +706,10 @@ module Sloplint
           "type" => "score",
           "instructions" => "Judge the heading's own words only, for %{register}: are they built on rejecting one idea to put another in its place? A contrast, a denial or a criticism in the section does not make the heading a reframe.",
           "criteria" => [
-            { "what" => "The heading is built on what its subject is not: it denies one thing to name another, or moves from a worse state to a better one in a slogan.",
-              "examples" => ["Not a tool. A system.", "Beyond uptime", "From chaos to clarity"] },
-            { "what" => "The heading names its subject directly, whatever the section goes on to deny or contrast. A plain factual contrast between two things the section compares is fine, and so is an instruction that names the option to use and the one to avoid.",
-              "examples" => ["Differences between the v1 and v2 APIs", "Migrating from v1 to v2", "Postgres or MySQL for the job queue", "Use `fetch`, not `[]`", "Versioning"] }
+            { "what" => "The heading is built on what its subject is not: it denies one thing to name another, or names a move from a worse state to a better one as a slogan, with no subject doing it and nothing measured. A claim followed by a comma and a denial of a rival also counts, when it is not an instruction.",
+              "examples" => ["Not a tool. A system.", "Beyond uptime", "From chaos to clarity", "Memory is the bottleneck, not CPU"] },
+            { "what" => "The heading names its subject directly, whatever the section goes on to deny or contrast. A plain factual contrast between two things the section compares is fine, and so is an instruction that names the option to use and the one to avoid. A heading that reports what a named subject did or measured, with the before and the after it measured, reports the section's result and is on this side.",
+              "examples" => ["Differences between the v1 and v2 APIs", "Migrating from v1 to v2", "Postgres or MySQL for the job queue", "Use `fetch`, not `[]`", "Versioning", "Error rate fell from 4% to 0.3%"] }
           ]
         },
         flag: { level: 0 }, excerpt: :all,
@@ -716,7 +718,9 @@ module Sloplint
         examples_bad: [
           "## Not a cache. A contract.\n\nThe service stores each response for 30 seconds. Clients may rely on that window when they retry.",
           "## Beyond uptime\n\nThe dashboard tracks error rate, queue depth and p99 latency next to availability. Each has its own alert.",
-          "## From noise to signal\n\nThe alert rules drop duplicate pages within five minutes. Only the first page for a host reaches the on-call phone."
+          "## From noise to signal\n\nThe alert rules drop duplicate pages within five minutes. Only the first page for a host reaches the on-call phone.",
+          # A claim, a comma, and a denial of a rival.
+          "## Latency is the limit, not throughput\n\nThe service handles 2,000 requests a second on one host. Each request waits 300 ms on the pricing API."
         ],
         examples_ok: [
           "## Differences between the v1 and v2 APIs\n\nv2 returns timestamps in UTC where v1 used the server's local time. v2 also removes the `limit` parameter.",
@@ -725,7 +729,9 @@ module Sloplint
           # An instruction naming the option to use and the one to avoid.
           "## Use `fetch`, not `[]`\n\n`fetch` raises when the key is missing, so a typo fails at once. `[]` returns nil and the error shows up later.",
           # The section denies something; the heading only names the topic.
-          "## Versioning\n\nThis gem does not follow semantic versioning. The first three numbers match the protocol version it implements."
+          "## Versioning\n\nThis gem does not follow semantic versioning. The first three numbers match the protocol version it implements.",
+          # A named subject's measured change: the section's result.
+          "### Search latency dropped from 900 ms to 120 ms\n\nThe index moved to SSD-backed hosts in March. The p95 for a search request fell from 900 ms to 120 ms the same week."
         ],
         rationale: "A heading that denies one idea to put another in its place is a slogan: its subject is named by what it is not, and the reader has to read the section to learn what it is."
       ),
@@ -761,11 +767,11 @@ module Sloplint
         id: "generic-heading", category: "heading", unit: :heading, severity: "info", confidence: "medium",
         question: {
           "type" => "score",
-          "instructions" => "Could the heading sit over a section of any document, for %{register}? Read the heading with the section under it.",
+          "instructions" => "Could the heading sit over a section of any document, for %{register}? Read the heading with the section under it. A heading with nothing under it, not even a subheading, is a placeholder the writer has yet to fill. It is on the clean side, whatever its words.",
           "criteria" => [
-            { "what" => "The heading is a filler label that fits any document: it says there is more, an overview, some considerations or a conclusion, and names nothing this section is about.",
+            { "what" => "The heading has text under it and is a filler label that fits any document: it says there is more, an overview, some considerations or a conclusion, and names nothing this section is about.",
               "examples" => ["Overview", "More information", "Key considerations", "Final thoughts"] },
-            { "what" => "The heading names what this section is about, or it is a standard slot a reader looks for by name in a document of this kind. A short heading that is the name of a value, type or option in a reference list names its section.",
+            { "what" => "The heading names what this section is about, or it is a standard slot a reader looks for by name in a document of this kind. A short heading that is the name of a value, type or option in a reference list names its section. So is a heading that has nothing under it (a placeholder).",
               "examples" => ["Installation", "License", "Retry limits", "Known issues", "Boolean", "NONE"] }
           ]
         },
@@ -775,14 +781,17 @@ module Sloplint
         examples_bad: [
           "## Key considerations\n\nThe export runs nightly at 02:00. It writes to the `reports` bucket and keeps 30 days of files.",
           "## More information\n\nThe retry limit is three. The timeout is 20 seconds. Both are set in `config.yml`.",
-          "## Final thoughts\n\nThe migration is done. The old host stays up until Friday, and then it is turned off."
+          "## Final thoughts\n\nThe migration is done. The old host stays up until Friday, and then it is turned off.",
+          "## Details\n\nThe importer reads one file per tenant. It skips rows with no account id and logs their line numbers."
         ],
         examples_ok: [
           "## Installation\n\nRun `gem install sloplint`. The gem needs Ruby 3.1 or later.",
           "## License\n\nMIT. See the LICENSE file for the full text.",
           "## Retry limits\n\nThe client retries three times. Each retry waits twice as long as the one before.",
           # The name of a type in a reference list.
-          "### Boolean\n\nA boolean field accepts `true` or `false`. Any other value fails validation."
+          "### Boolean\n\nA boolean field accepts `true` or `false`. Any other value fails validation.",
+          # A placeholder: a heading with nothing under it yet.
+          "## Proxy settings"
         ],
         rationale: "A heading that would fit over a section of any document tells a reader scanning the headings nothing about this one. Standard slots such as an installation or licence section are looked for by name, and are fine."
       ),
@@ -792,10 +801,10 @@ module Sloplint
           "type" => "score",
           "instructions" => "Is the heading written to hook or sell the reader, like a lazy sales rep's cold email subject line, for %{register}? Read the heading with the section under it.",
           "criteria" => [
-            { "what" => "The heading is written to hook or sell rather than to name the section: hype, a curiosity gap, false urgency, a promised benefit with no content in it, or a sales verb.",
+            { "what" => "The heading is written to hook or sell rather than to name the section: hype, a curiosity gap that holds back what the section is about, false urgency, a promised benefit with no content in it, or a sales verb.",
               "examples" => ["Unlock faster reviews", "Why this changes everything", "The secret to painless migrations", "Quick wins you can't ignore", "Here's the thing"] },
-            { "what" => "The heading names the section, or states a plain benefit as a fact.",
-              "examples" => ["Builds take 40 seconds", "How the cache is invalidated", "Faster reviews with the diff view"] }
+            { "what" => "The heading names the section, states a plain benefit as a fact, or states what a named subject turned up or did, with its count or figure, even when the finding is a surprise.",
+              "examples" => ["Builds take 40 seconds", "How the cache is invalidated", "Faster reviews with the diff view", "The load test hit 4,000 requests a second"] }
           ]
         },
         flag: { level: 0 }, excerpt: :all,
@@ -809,7 +818,11 @@ module Sloplint
         examples_ok: [
           "## Builds take 40 seconds\n\nA cold build on the CI runners takes 40 seconds. A warm one takes 12.",
           "## How the cache is invalidated\n\nThe cache drops an entry when its source file changes. A full flush happens on every deploy.",
-          "## Faster deploys with the build cache\n\nThe pipeline caches the build image between runs. A deploy that took nine minutes now takes three."
+          "## Faster deploys with the build cache\n\nThe pipeline caches the build image between runs. A deploy that took nine minutes now takes three.",
+          # A named subject's finding, with its count.
+          "## Profiling showed 70% of build time in one linker step\n\nWe profiled ten CI builds in May. The final link of the server binary took 7 of every 10 minutes.",
+          # A reader's question that the section answers at once.
+          "## Does the importer accept gzip files?\n\nYes. The importer reads `.csv.gz` files directly and unpacks them while it streams the rows."
         ],
         rationale: "A heading written to hook or sell the reader reads as a subject line from someone who wants the click: it promises a benefit or a secret and leaves the section unnamed. A plain benefit stated as a fact is a statement the section can back."
       )
