@@ -70,6 +70,43 @@ RSpec.describe ProbeCorpus do
     expect(described_class.strip_redactions(text)).to eq("The guide was written by, an analyst.")
   end
 
+  describe "list items" do
+    it "keeps short checklist items and bullet items, each on its own line, when it cleans" do
+      items = ["* Bring a pen.", "* Bring a notepad.", "* Bring water.",
+               "- [ ] Read the brief.", "- [ ] Listen.", "- [ ] Write the notes up."]
+      expect(described_class.clean(items.join("\n"), :md).split("\n")).to eq(items)
+    end
+
+    context "in HTML" do
+      # Nokogiri is not in the bundle; the fetch code installs it through bundler/inline, so the spec does too.
+      before(:all) do
+        begin
+          require "nokogiri"
+        rescue LoadError
+          ProbeCorpus.load_nokogiri
+        end
+      rescue StandardError, LoadError => e
+        skip "Nokogiri could not be loaded (#{e.message}); html_to_blocks is not tested"
+      end
+
+      def blocks_of(html)
+        blocks = []
+        described_class.html_to_blocks(Nokogiri::HTML(html).at_css("body"), blocks, [])
+        blocks
+      end
+
+      it "gives one block per item when the items hold only inline text" do
+        html = "<ul><li>A pen.</li><li>A <b>notepad</b>.</li><li>Some <a href='#'>water</a>.</li></ul>"
+        expect(blocks_of(html)).to eq(["- A pen.", "- A notepad.", "- Some water."])
+      end
+
+      it "gives a nested item its own block, never joined to its parent" do
+        html = "<ul><li>Overview<ul><li>Scope</li><li>Goals<ul><li>Speed</li></ul></li></ul></li><li>Timeline</li></ul>"
+        expect(blocks_of(html)).to eq(["- Overview", "- Scope", "- Goals", "- Speed", "- Timeline"])
+      end
+    end
+  end
+
   describe ".crs_version" do
     html = ->(source = nil) { [{ "format" => "PDF" }, { "format" => "HTML", "filename" => "files/x.html", "source" => source }.compact] }
 

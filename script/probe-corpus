@@ -170,7 +170,8 @@ module ProbeCorpus
     return false if text.start_with?("#") && text =~ /\A#+ \S/ # Markdown heading
     return true if text =~ /\A(\$ |>>> |\.\.\. |% |import |from \S+ import |def |class \w+[(:]|function\s*\w*\(|var |const |let |#include|public |private |fn |func |package |use |return |if \(|for \(|\}|\{|\/\/|\/\*|\*\/|<\?php)/
     return true if text =~ /[;{]\s*\z/
-    symbols = text.count("{}();=<>[]$\\|&_*")
+    # A list marker and checkbox ("- [ ] ") are not code, so their symbols do not count.
+    symbols = text.sub(/\A([-*+]|\d+\.)\s+(\[[ xX]\]\s+)?/, "").count("{}();=<>[]$\\|&_*")
     letters = text.count("a-zA-Z")
     return true if letters < 3
     return true if text.length > 12 && symbols.to_f / text.length > 0.14
@@ -713,8 +714,13 @@ module ProbeCorpus
       elsif name == "li"
         flush(buffer, blocks)
         inner = []
-        html_to_blocks(child, inner, [])
-        blocks << "- #{inner.join(' ')}" unless inner.empty?
+        item_buffer = []
+        html_to_blocks(child, inner, item_buffer)
+        flush(item_buffer, inner) # an item of inline text only has nothing else to flush it
+        # Nested list items stay their own blocks; the rest is the item's own text.
+        nested, own = inner.partition { |block| block.start_with?("- ") }
+        blocks << "- #{own.join(' ')}" unless own.empty?
+        blocks.concat(nested)
       elsif name == "br"
         flush(buffer, blocks) # pages that use <br><br> between paragraphs
       elsif INLINE_TAGS.include?(name)
