@@ -7,6 +7,14 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### [Unreleased]
 
+- `padded-series` now runs by default, at `medium` confidence. Its question
+  asks first whether the sentence has a series, and gives "no series" its
+  own level. In a default run over 101,000 words of engineering prose, 10
+  of its 13 hits were fair.
+- A rule now runs by default when its default output is worth reading:
+  most of its flags are fair, or it misfires rarely on a tell grating
+  enough that a dismissed flag costs less than a miss. The five-hit
+  minimum is gone.
 - `matched-shape` is split into two rules, each asking one question:
   `corrective-contrast`, a contrast whose denied half denies nothing a
   reader held, and `padded-series`, a pair or triple of near-synonyms.

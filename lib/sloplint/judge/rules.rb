@@ -442,15 +442,17 @@ module Sloplint
         rationale: "A contrast that denies what no reader believed spends half the sentence on a straw position, and the claim it sets up reads as a correction it is not. positive-form flags any claim made by denial, including a correction the reader needs; this asks only whether the denied half denies anything a reader held, so a choice between named settings or a warning against a likely mistake passes. 'Not only A but also B' and a point granted and then taken back are the same move."
       ),
       Rule.new(
-        id: "padded-series", category: "sentence", unit: :sentence, severity: "info", confidence: "low",
+        id: "padded-series", category: "sentence", unit: :sentence, severity: "info", confidence: "medium",
         question: {
           "type" => "score",
-          "instructions" => "Does `target` hold a pair, triple or longer series, and if so, does each item add something the others do not, for %{register}?",
+          "instructions" => "Does `target` contain a pair, triple or longer series, and are its items words that say the same thing, or stacked words of praise or feeling, where one item would do for %{register}?",
           "criteria" => [
             { "what" => "The items of a pair, triple or series are near-synonyms, or abstract words of praise or value, that say one thing two or three times to fill out a rhythm. Keep any one item and the reader loses nothing.",
               "examples" => ["The new design is simpler, cleaner and more elegant.", "The team brings energy, passion and drive to every sprint.", "The API is fast, efficient and performant."] },
-            { "what" => "Each item is a distinct thing the content needs: named components, steps, cases, values or facts that could not be merged without losing information. Or the sentence has no pair or series.",
-              "examples" => ["The job reads from Kafka, writes to Postgres and logs to stdout.", "Retries happen at 1, 5 and 30 seconds.", "The alert posted to a channel nobody read."] }
+            { "what" => "No pair or series: the sentence names one thing.",
+              "examples" => ["The alert posted to a channel nobody read."] },
+            { "what" => "Each item is a distinct thing the content needs: named components, steps, cases, values or facts that could not be merged without losing information. Or the items are one thing's other names, given so the reader can recognise it.",
+              "examples" => ["The job reads from Kafka, writes to Postgres and logs to stdout.", "Retries happen at 1, 5 and 30 seconds.", "The Billing API, also known as the Payments API, sends one invoice per order."] }
           ]
         },
         flag: { level: 0 },
@@ -462,9 +464,11 @@ module Sloplint
         ],
         examples_ok: [
           "The installer supports macOS, Linux and Windows.",
-          "A request passes through the load balancer, the auth proxy and the app server, in that order."
+          "A request passes through the load balancer, the auth proxy and the app server, in that order.",
+          "The Remote Sync service, often called RSync or the sync daemon, copies files between hosts.",
+          "The second field holds the street, so `line1` is \"12 High Street\" in this example."
         ],
-        rationale: "Two or three words that mean one thing, set in a row, give a sentence rhythm and no content, and the reader has to check each item for a difference that is not there. A list of distinct things the content needs passes however rhythmic it is. The regex catalog's rule-of-three sees a fixed frame; this is the reading of whether the items differ."
+        rationale: "Two or three words that mean one thing, set in a row, give a sentence rhythm and no content, and the reader has to check each item for a difference that is not there. A list of distinct things the content needs passes however rhythmic it is, and so does one thing given under its other names. The regex catalog's rule-of-three sees a fixed frame; this is the reading of whether the items differ."
       ),
       Rule.new(
         id: "mirrored-opposites", category: "sentence", unit: :sentence, severity: "info", confidence: "low",
