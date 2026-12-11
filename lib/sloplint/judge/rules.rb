@@ -272,12 +272,14 @@ module Sloplint
         id: "said-before", category: "sentence", unit: :sentence, severity: "info", confidence: "low",
         question: {
           "type" => "score",
-          "instructions" => "Does `target` tell %{register} something that `earlier` and the sentences before `target` in `paragraph` have not already told them?",
+          "instructions" => "Find the claim `target` makes, then look for it above. Has %{register} already been told what `target` says, by a sentence above it?",
           "criteria" => [
-            { "what" => "The target only says again what `earlier` or a sentence before it in `paragraph` already said: it names, defines or attributes something the reader was already given, and adds no new fact.",
-              "examples" => ["...Locks like these are called leases.", "...So the parser is Ruiz's work."] },
-            { "what" => "The target gives the reader a fact, a reason, an example, a number or a step that neither `earlier` nor the sentences before it gave. Or the target is a fragment with no closing punctuation that leads into what comes after it, such as a code block or an example, and so says nothing yet.",
-              "examples" => ["The first lease timed out during a garbage-collection pause.", "Ruiz later split the parser into two passes.", "Or, with the short form of the flag"] }
+            { "what" => "A sentence above `target` (in `earlier`, or before `target` in `paragraph`) already makes the same claim, and `target` adds no fact, number, reason, condition or step to it. It counts when `target` says it in other words, sums it up, tells the reader what something already described is called, when the text above already used that name, or attributes what was already attributed, or points back with again, as noted above or to recap.",
+              "examples" => ["...To recap, a failed job is retried twice and then dropped.", "...These copies are what we call snapshots.", "...In other words, every write needs a lock."] },
+            { "what" => "`target` refers back to something above but tells the reader something about it they did not have: a new fact, number, reason, consequence, condition, exception or step.",
+              "examples" => ["Snapshots older than a week are deleted unless someone pins them.", "The lock is released after thirty seconds even if the write has not finished."] },
+            { "what" => "No sentence above makes the claim in `target`. Or `target` makes no claim: it is a heading, a label, a caption, a name, a sign-off, a greeting, a question, an exclamation, or a fragment without a verb.",
+              "examples" => ["The service moved to the new region in May.", "Configuration", "Figure 3. Write path"] }
           ]
         },
         flag: { level: 0 },
@@ -285,11 +287,13 @@ module Sloplint
         suggestion: "Cut it, or move the earlier statement here if this is where the reader needs it.",
         examples_bad: [
           "A tombstone is a marker the ledger writes in place of a deleted row, so that every replica learns the row is gone. The ledger keeps its tombstones for ten days.\n\nThe idea came from the storage team in 2021. Replicas that were offline during a delete kept serving the deleted row, so the team stopped removing rows and wrote a marker in their place instead. Each replica copies the marker when it comes back. The team called these markers tombstones.",
-          "A runbook is a page of numbered steps that the on-call engineer follows during an incident, written so that anyone on the rota can follow it half asleep.\n\nThe practice started on the billing team after the March outage. Priya Natarajan wrote down the twelve steps she had taken to restore the ledger, numbered them, and pinned the page in the on-call channel. Pages of numbered steps like hers became known as runbooks."
+          "A runbook is a page of numbered steps that the on-call engineer follows during an incident, written so that anyone on the rota can follow it half asleep.\n\nThe practice started on the billing team after the March outage. Priya Natarajan wrote down the twelve steps she had taken to restore the ledger, numbered them, and pinned the page in the on-call channel. Pages of numbered steps like hers became known as runbooks.",
+          "The importer skips any row dated in the future. Skipped rows are counted in the summary line at the end of the run. In short, rows dated in the future are never imported."
         ],
         examples_ok: [
           "The idea came from the storage team in 2021. Replicas that were offline during a delete kept serving the deleted row, so the team stopped removing rows and wrote a marker in their place instead. Each replica copies the marker when it comes back. The team called these markers tombstones.",
-          "A runbook is a page of numbered steps that the on-call engineer follows during an incident, written so that anyone on the rota can follow it half asleep.\n\nThe billing team wrote the first runbook after the March outage. It had twelve steps and took forty minutes to follow."
+          "A runbook is a page of numbered steps that the on-call engineer follows during an incident, written so that anyone on the rota can follow it half asleep.\n\nThe billing team wrote the first runbook after the March outage. It had twelve steps and took forty minutes to follow.",
+          "The restore finished at 03:10 and every bucket passed its checksum.\n\nThanks for your patience,\nthe storage team"
         ],
         rationale: "A sentence that names, defines or attributes what the text above it already named, defined or attributed tells the reader nothing, and usually means a paragraph was moved: the history once came first and its last sentence was where the term was named. The request carries the text above the sentence's paragraph under the same heading, bounded to the nearest 1,500 characters, so the rule cannot see a repeat from another section or from further back."
       ),
