@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require_relative "../support/fake_backend"
+require_relative "../support/recorded_backend"
 
 RSpec.describe "Sloplint::Judge::RULES" do
   let(:rules) { Sloplint::Judge::RULES }
@@ -63,22 +64,62 @@ RSpec.describe "Sloplint::Judge::RULES" do
     end
   end
 
-  # The fixtures are pins against the live backend. Without a key, in the
-  # environment or the keychain, this block skips itself and says so; it is
-  # not a pass. See docs/JUDGE.md "Fixtures are live".
+  # The fixtures are pins against the model, replayed from
+  # spec/fixtures/judge-recording.jsonl by default, so a plain run makes no
+  # call and needs no key. SLOPLINT_JUDGE=live asks the model;
+  # SLOPLINT_JUDGE=record asks it and rewrites the recording for the
+  # fixtures that ran. See docs/JUDGE.md "Fixtures are recorded".
+  JUDGE_MODE = ENV.fetch("SLOPLINT_JUDGE", "replay")
+  unless %w[replay live record].include?(JUDGE_MODE)
+    raise ArgumentError, "SLOPLINT_JUDGE must be live or record, or unset to replay; got #{JUDGE_MODE.inspect}"
+  end
+
   # The backend's own constant, not a copy of the name: a rename there must
   # not turn the fixtures off silently.
   JEV_KEY = Sloplint::Judge::Backend.klass("jev")::KEY
-  # present? refuses a key with a control character, and this runs at load
-  # time: a bad key in the environment must skip the fixtures, not stop the
-  # whole run before a single example.
-  KEY_PRESENT = begin
+  # Only looked up when the model is asked: replay must not touch the
+  # keychain. present? refuses a key with a control character, and this runs
+  # at load time: a bad key in the environment must skip the live fixtures,
+  # not stop the whole run before a single example.
+  KEY_PRESENT = JUDGE_MODE != "replay" && begin
     !Sloplint::Judge::Secret.present?(JEV_KEY).nil?
   rescue ArgumentError
     false
   end
-  describe "live fixtures", if: KEY_PRESENT do
-    let(:backend) { Sloplint::Judge::Backend.load("jev") }
+  raise ArgumentError, "SLOPLINT_JUDGE=record needs #{JEV_KEY} in the environment or the keychain" if JUDGE_MODE == "record" && !KEY_PRESENT
+
+  describe "judge fixtures", if: JUDGE_MODE == "replay" || KEY_PRESENT do
+    before(:context) do
+      @entries = RecordedBackend.load
+      @recorded = {}
+      @usage = Hash.new(0)
+      @live = Sloplint::Judge::Backend.load("jev") unless JUDGE_MODE == "replay"
+    end
+
+    after(:context) do
+      next unless JUDGE_MODE == "record"
+
+      RecordedBackend.write(@recorded, Sloplint::Judge::RULES)
+      cost = Sloplint::Judge::Backend.klass("jev").cost_usd(@usage)
+      warn format("judge recording: %d requests, %d input tokens, $%.6f", @usage["requests"], @usage["input_tokens"], cost)
+    end
+
+    # The live backend in live mode; otherwise one that replays, or in record
+    # mode asks and keeps, this fixture's answers.
+    def backend_for(rule, ex)
+      return @live if JUDGE_MODE == "live"
+
+      RecordedBackend.new(rule:, fixture: ex, entries: @entries, live: @live)
+    end
+
+    # Record mode keeps what this example's backend recorded.
+    def keep(backend)
+      return unless backend.is_a?(RecordedBackend) && JUDGE_MODE == "record"
+
+      @recorded.merge!(backend.recorded)
+      @usage["requests"] += backend.recorded.values.sum(&:size)
+      @usage["input_tokens"] += backend.usage["input_tokens"]
+    end
 
     # The model's usual answer, not one draw of it. script/calibrate puts
     # agreement between two runs at 99 percent for low-confidence answers,
@@ -97,18 +138,24 @@ RSpec.describe "Sloplint::Judge::RULES" do
     Sloplint::Judge::RULES.each do |rule|
       rule.examples_bad.each do |ex|
         it "#{rule.id} flags: #{ex[0, 60].inspect}" do
+          backend = backend_for(rule, ex)
           expect(flags?(rule, ex, backend)).to be(true)
+        ensure
+          keep(backend)
         end
       end
       rule.examples_ok.each do |ex|
         it "#{rule.id} does not flag: #{ex[0, 60].inspect}" do
+          backend = backend_for(rule, ex)
           expect(flags?(rule, ex, backend)).to be(false)
+        ensure
+          keep(backend)
         end
       end
     end
   end
 
   it "says when the live fixtures were skipped" do
-    skip "no #{JEV_KEY} in the environment or the keychain: the judge's fixtures were not run against the model" unless KEY_PRESENT
+    skip "SLOPLINT_JUDGE=live and no #{JEV_KEY} in the environment or the keychain: the judge's fixtures were not run against the model" if JUDGE_MODE == "live" && !KEY_PRESENT
   end
 end
