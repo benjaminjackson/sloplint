@@ -7,6 +7,10 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### [Unreleased]
 
+- `mirrored-opposites` now runs by default, at `medium` confidence. Its
+  question asks first whether the sentence sets an all-word against its
+  negation, and gives "no such pair" its own level, so a plain "X, but
+  not Y" no longer reads as a pair of opposites.
 - `corrective-contrast` now runs by default, at `medium` confidence, with a
   question that names the contrast frames, and a note that asks whether a
   reader believed the denied half. In a default run over 101,000 words of
