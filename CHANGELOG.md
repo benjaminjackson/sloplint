@@ -5,6 +5,13 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## sloplint-judge
 
+### [Unreleased]
+
+- `positive-form` passes an absence stated as a property whatever the
+  thing is: a group, a person or a log as well as a product, and a
+  sentence that opens with "there is no". A verb that performs an absence
+  ("publishes no budget") still flags.
+
 ### [0.4.0] - 2026-12-11
 
 - New sentence rule `made-up-term` (`info`, `low`, off by default): a
