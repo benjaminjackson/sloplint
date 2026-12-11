@@ -5,7 +5,7 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## sloplint-judge
 
-### [Unreleased]
+### [0.4.0] - 2026-12-11
 
 - `--strict` is removed, and passing it is a usage error (exit 2) that names
   the replacement. `--min-confidence low|medium|high` takes its place.
@@ -25,16 +25,13 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 - `maxim`, `names-nothing`, `stock-figure`, `device-before-claim` and `positive-form` no longer flag a sentence that reports what a named or described person said, quoted or in reported speech. A tagline or script line the document writes for someone to say still flags in `maxim`, `stock-figure` and `device-before-claim`.
 - `mirrored-opposites` no longer flags a sentence that reports what a named or described person said, quoted or in reported speech. A tagline or script line the document writes for someone to say still flags.
 - `device-before-claim` also passes reported speech in the present or habitual tense ("X says", "X likes to say"). A saying credited to nobody in particular ("as they say") still flags.
-
-### [0.4.0] - 2026-12-11
-
 - New sentence rule `made-up-term` (`info`, `low`, off by default): a
   phrase the writer made up and uses as the name of a thing, a step or a
   check, which nobody in the field says and the reader cannot look up.
   Ordinary English, a term of art however specialized, a proper name or
   identifier, and a term the text defines pass.
 - The heading rules no longer flag a heading that sums up its section. `reframe-heading` passes a named subject's measured change and flags a claim followed by a denial of a rival ("X, not Y"). `pitch-heading` passes a finding stated with its subject and count. `generic-heading` and `reading-guide-heading` pass a placeholder heading with nothing under it.
-- A default run now asks the sentence rules about every sentence of every paragraph, as `--strict` does, and sends no triage question. Before, a sentence in a paragraph of three or more sentences that no paragraph rule and no triage answer flagged was never asked, so a default run missed notes that `--strict` made. A default run still drops low-confidence notes and leaves out notes that do not repeat on a second ask. It sends more requests than before.
+- A default run now asks the sentence rules about every sentence of every paragraph and sends no triage question. Before, a sentence in a paragraph of three or more sentences that no paragraph rule and no triage answer flagged was never asked, so a default run missed notes. It sends more requests than before.
 - `name-the-thing` no longer flags "the former" or "the latter" after two
   things just named. It still flags a stand-in noun for a named thing, an
   allusion to a side it never names, and a document pointing at itself.
@@ -306,7 +303,7 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## sloplint
 
-## [Unreleased]
+## [0.12.0] - 2026-12-11
 
 ### Changed
 
@@ -314,15 +311,8 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   the replacement. `check --min-confidence low|medium|high` takes its place,
   and the default, `low`, runs the low-confidence rules too. `medium` is the
   old default. `rules` and `explain` no longer mark a rule "off by default".
-
-## [0.12.0] - 2026-12-11
-
-### Changed
-
 - `--judge` runs sloplint-judge 0.4.0: a default run now asks the judge's
-  sentence rules about every sentence, and the `--strict` help now says
-  what the flag adds (the off-by-default rules, low-confidence notes, one
-  ask instead of two).
+  sentence rules about every sentence.
 - The default-run gate no longer has a five-hit minimum. A rule runs by
   default when its default output is worth reading: most of its flags are
   fair, or it misfires rarely on a tell grating enough that a dismissed
