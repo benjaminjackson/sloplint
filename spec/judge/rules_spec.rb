@@ -124,8 +124,9 @@ RSpec.describe "Sloplint::Judge::RULES" do
     # The model's usual answer, not one draw of it. script/calibrate puts
     # agreement between two runs at 99 percent for low-confidence answers,
     # so a fixture the model holds at low confidence flips about one run in
-    # a hundred, and sixty fixtures make that one suite run in several. Two
-    # draws that agree settle it; a third breaks the tie. A fixture the
+    # a hundred, and the suite has enough fixtures that one draw each would
+    # flip some fixture in almost every live or record run. Two draws that
+    # agree settle it; a third breaks the tie. A fixture the
     # model has wrong still fails: this hides sampling noise, not a wrong
     # pin.
     def flags?(rule, ex, backend)
