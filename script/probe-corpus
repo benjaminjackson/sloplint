@@ -816,7 +816,7 @@ module ProbeCorpus
     nil
   end
 
-  # Downloads every capture URL into the cache, at most four in flight and about two started a second.
+  # Downloads every capture URL into the cache, at most four in flight and one started every 5 seconds.
   # An error in any worker (a dropped connection) stops the whole program at once.
   def prefetch_captures(urls)
     queue = Queue.new
@@ -826,7 +826,7 @@ module ProbeCorpus
         Thread.current.report_on_exception = false
         Thread.current.abort_on_exception = true
         while (url = (queue.pop(true) rescue nil))
-          wayback_get(url, interval: 0.5)
+          wayback_get(url, interval: 5)
         end
       end
     end
@@ -836,7 +836,7 @@ module ProbeCorpus
   def build_incidents
     prefetch_captures(INCIDENTS.map { |_source, _date, url, timestamp| capture_url(url, timestamp) })
     INCIDENTS.each do |source, date, url, timestamp|
-      html = wayback_get(capture_url(url, timestamp), interval: 0.5) or raise "incident capture not downloadable: #{timestamp} #{url}"
+      html = wayback_get(capture_url(url, timestamp), interval: 5) or raise "incident capture not downloadable: #{timestamp} #{url}"
       text = incident_text(html)
       if word_count(text) < 300
         warn "incident skipped (under 300 words): #{url}"
@@ -861,7 +861,7 @@ module ProbeCorpus
     chosen.each do |source, date, url, timestamp|
       next puts("    # no capture on or before #{CUTOFF}: #{url}") unless timestamp
 
-      html = wayback_get(capture_url(url, timestamp), interval: 0.5)
+      html = wayback_get(capture_url(url, timestamp), interval: 5)
       next puts("    # capture not downloadable at #{timestamp}: #{url}") unless html
 
       words = word_count(incident_text(html))
