@@ -42,14 +42,17 @@ RSpec.describe "Sloplint::Judge::RULES" do
       end
 
       # A heading rule is asked about a heading with its section, so each
-      # fixture has to be one heading and some text under it.
+      # fixture has to be one heading. A bad fixture has text under it; a
+      # clean one may have none, to pin a placeholder heading in a draft.
       if rule.unit == :heading
         it "has fixtures that are one heading with a section under it" do
           (rule.examples_bad + rule.examples_ok).each do |ex|
             headings = Sloplint::Split.headings(ex)
             expect(headings.size).to eq(1), ex
-            expect(headings.first.section).not_to be_empty, ex
             expect(headings.first.offset).to eq(0), ex
+          end
+          rule.examples_bad.each do |ex|
+            expect(Sloplint::Split.headings(ex).first.section).not_to be_empty, ex
           end
         end
       end

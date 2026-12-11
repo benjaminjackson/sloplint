@@ -7,6 +7,7 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### [Unreleased]
 
+- The heading rules no longer flag a heading that sums up its section. `reframe-heading` passes a named subject's measured change and flags a claim followed by a denial of a rival ("X, not Y"). `pitch-heading` passes a finding stated with its subject and count. `generic-heading` and `reading-guide-heading` pass a placeholder heading with nothing under it.
 - `mirrored-opposites` now runs by default, at `medium` confidence. Its
   question asks first whether the sentence sets an all-word against its
   negation, and gives "no such pair" its own level, so a plain "X, but
