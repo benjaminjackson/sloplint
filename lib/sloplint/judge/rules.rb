@@ -590,7 +590,8 @@ module Sloplint
         suggestion: "Say what it is in plain words, use the field's term, or define the phrase where it first appears.",
         examples_bad: [
           "Before the release goes out, the build runs the shape pass over every config file.",
-          "Orders that fail the price agreement step go back to the seller with no reason given."
+          "Orders that fail the price agreement step go back to the seller with no reason given.",
+          "Finance put vendor cost at the top of the list and signed off on the ledger kit. Stripe's invoicing API bills each customer on the first of the month."
         ],
         examples_ok: [
           "Messages that fail five times go to the dead letter queue, and the on-call engineer drains it each morning.",
