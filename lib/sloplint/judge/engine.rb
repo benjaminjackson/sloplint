@@ -8,8 +8,8 @@ require_relative "backend"
 module Sloplint
   module Judge
     # Runs judge rules over a document and returns sloplint Notes. See
-    # docs/JUDGE.md "Rule catalog" for the triage order and "Note" for how the
-    # confidence on each note is derived.
+    # docs/JUDGE.md "Rule catalog" for what each unit is asked and "Note" for
+    # how the confidence on each note is derived.
     module Engine
       DEFAULT_REGISTER = Sloplint::DEFAULT_REGISTER
       RANK = { "high" => 0, "medium" => 1, "low" => 2 }.freeze
@@ -89,9 +89,9 @@ module Sloplint
       # HTML or code-span line). Headings, quotes, and list items and table
       # cells that are labels drop either way; a list item, table cell or
       # callout that holds a sentence gets the sentence rules, and every heading
-      # gets the heading rules, shown with the section under it. strict: run sentence rules on
-      # every sentence and keep low notes; without strict, a note is kept
-      # only when a second ask repeats it (see `keep_repeated`).
+      # gets the heading rules, shown with the section under it. strict: keep low notes and ask
+      # once; without strict, a note is kept only when a second ask repeats
+      # it (see `keep_repeated`).
       def scan(text, rules: RULES, backend: Backend.load, markdown: true, path: "-",
                register: DEFAULT_REGISTER, strict: false,
                concurrency: ENV.fetch("SLOPLINT_JUDGE_CONCURRENCY", "8").to_i)
@@ -104,24 +104,18 @@ module Sloplint
         usage = Hash.new(0)
         notes = []
         left_out = 0
-        flagged = []
 
         unless para_rules.empty?
           # The gate holds under --strict as well. A paragraph rule asks about
           # how a paragraph ends or how it opens, and a paragraph of one or
           # two sentences has no answer to give; the sentence rules already
-          # cover those sentences under strict, and each question here is
-          # paid for.
+          # cover those sentences, and each question here is paid for.
           # A list item or a callout is not a paragraph however many
           # sentences it holds: read against gem READMEs, every paragraph
           # question asked of a bullet ("**Multi-threaded**. Each request is
           # served in a separate thread. ...") missed.
           eligible = paragraphs.select { |p| !p.item && p.sentences.size >= MIN_SENTENCES }
           questions = questions_for(para_rules, register)
-          # Under --strict the sentence rules read every paragraph anyway, and
-          # with no sentence rule there is nothing to send a paragraph to.
-          triage = !strict && !sent_rules.empty?
-          questions[TRIAGE_ID] = format_question(TRIAGE, register) if triage
           states = eligible.map { |p| { "register" => register, "paragraph" => p.asked, "sentence_count" => p.sentences.size } }
           answered = in_parallel(states, concurrency) { |state| backend.ask(state, questions) }
           found = []
@@ -129,26 +123,18 @@ module Sloplint
             add_usage(usage, answers)
             para_rules.each do |rule|
               note = note_for(rule, answer_for(answers, rule), unit_for(rule, p), text, path, line_starts, strict)
-              next unless note
-
-              found << [state, rule, note]
-              # The first answer opens the paragraph to the sentence rules,
-              # whether or not the second ask repeats the note.
-              flagged << p
+              found << [state, rule, note] if note
             end
-            flagged << p if triage && triaged?(answer_for_id(answers, TRIAGE_ID))
           end
           left_out += keep_repeated(found, notes, questions, backend, usage, concurrency, strict)
         end
 
-        # Sentence rules run where a paragraph rule fired, and in the short
-        # paragraphs no paragraph rule looked at. With no paragraph rule to
-        # triage by, or under --strict, they run everywhere. Either way no
-        # paragraph goes unexamined: a clean exit on a document nothing looked
-        # at would be a lie.
+        # Sentence rules run on every sentence of every paragraph, in a
+        # default run and under --strict alike. A paragraph answer does not
+        # decide which sentences are asked: a tell in the middle of a long
+        # paragraph that is otherwise fine is asked about like any other.
         unless sent_rules.empty?
-          targets = strict || para_rules.empty? ? paragraphs : (paragraphs - eligible + flagged.uniq).sort_by(&:offset)
-          jobs = targets.flat_map { |p| p.sentences.each_index.map { |i| [p, i] } }
+          jobs = paragraphs.flat_map { |p| p.sentences.each_index.map { |i| [p, i] } }
           questions = questions_for(sent_rules, register)
           earlier = paragraphs.zip(earlier_texts(paragraphs, text, markdown:)).to_h
           states = jobs.map do |p, i|
@@ -169,9 +155,8 @@ module Sloplint
         end
 
         # Heading rules read each heading with the section under it, in one
-        # request per heading. A heading is no paragraph's triage business
-        # and has no triage of its own: every heading is asked, and --strict
-        # only decides whether a low-confidence answer is kept.
+        # request per heading. Every heading is asked, and --strict only
+        # decides whether a low-confidence answer is kept.
         unless heading_rules.empty?
           headings = Split.headings(text, markdown:)
           questions = questions_for(heading_rules, register)
@@ -278,11 +263,6 @@ module Sloplint
       def format_question(question, register)
         question.merge("instructions" => format(question["instructions"], register: register))
       end
-
-      # The triage question flags at its first level, and only at medium
-      # confidence or above, the same bar a paragraph rule's flag clears
-      # before it opens a paragraph to the sentence rules.
-      def triaged?(answer) = answer.top == 0 && band(answer.confidence) != "low"
 
       # The sentence a paragraph rule points at, or the paragraph itself.
       def unit_for(rule, paragraph)

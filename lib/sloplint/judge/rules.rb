@@ -814,33 +814,5 @@ module Sloplint
         rationale: "A heading written to hook or sell the reader reads as a subject line from someone who wants the click: it promises a benefit or a secret and leaves the section unnamed. A plain benefit stated as a fact is a statement the section can back."
       )
     ].freeze
-
-    # The question a default run adds to every paragraph request, so that the
-    # sentence rules reach a long paragraph no paragraph rule flagged. It is
-    # not a rule: it makes no note, nothing lists or selects it, and a flag
-    # only sends the paragraph's sentences to the sentence rules, which decide
-    # what is reported. So it is asked for recall: a paragraph sent on by
-    # mistake costs a few requests, and a paragraph held back by mistake hides
-    # a tell. See docs/JUDGE.md "Rule catalog".
-    TRIAGE_ID = "sentence-triage"
-    TRIAGE = {
-      "type" => "score",
-      "instructions" => "Does any sentence in this paragraph do something other than state its point plainly, for %{register}?",
-      "criteria" => [
-        { "what" => "At least one sentence, anywhere in the paragraph, does one of these: stacks words that say the same thing where one would do; uses a stock figure of speech; explains or defines something the reader already knows, or tells the reader what they themselves did or said; makes a claim so general it names nothing; grades, praises or draws a moral from the fact it just stated, in a clause like \"which shows\" or \"highlighting\"; hands a claim to unnamed experts, studies, the industry or what is \"known\"; states a general saying where the fact about this case belongs; makes its point through a mirror, a riddle, a held-back answer or a coined figure; makes its claim by saying what something is not (a correction with not, rather than or instead of; nothing, nobody or no X as subject or object; a verb that performs an absence, such as prints nothing or sends no; an instruction not to do something; a choice reported by naming the option that was turned down, such as settled on the smaller venue, not the larger one); or sums up the facts before it as a balanced pair or a twist (good for one case and bad for the other, the same thing that does one job is the thing that undoes it, a single item picked out as what mattered).",
-          "examples" => [
-            "The scheduler moved to the new hosts in March. Swapping it out mid-quarter was always going to be a balancing act. The old hosts were retired in April.",
-            "The import job now validates every row before it writes. Validation is the process of checking that data is correct. Rejected rows go to a separate file.",
-            "The API gateway now rejects requests over 2 MB. Studies show that smaller payloads improve reliability. The limit is set in gateway.yaml.",
-            "The nightly report finished at 02:10, which speaks volumes about how far the pipeline has come. It used to finish after six.",
-            "Each region keeps its own copy of the price list. Updates reach the copies within a minute. The copy that makes reads fast is the same copy that makes a price change slow to land."
-          ] },
-        { "what" => "Every sentence states a fact, decision, step, event or reason about this case in plain words. A quotation that reports what someone said is a fact about what they said.",
-          "examples" => [
-            "The scheduler moved to the new hosts in March. Two jobs failed on the first night because their cron paths were hard-coded. We fixed both paths and the old hosts were retired in April.",
-            "The import job now validates every row before it writes. Rows with a missing account number go to rejected.csv. Support reviews that file each morning."
-          ] }
-      ]
-    }.freeze
   end
 end

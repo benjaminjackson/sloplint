@@ -7,6 +7,7 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### [Unreleased]
 
+- A default run now asks the sentence rules about every sentence of every paragraph, as `--strict` does, and sends no triage question. Before, a sentence in a paragraph of three or more sentences that no paragraph rule and no triage answer flagged was never asked, so a default run missed notes that `--strict` made. A default run still drops low-confidence notes and leaves out notes that do not repeat on a second ask. It sends more requests than before.
 - `mirrored-opposites` now runs by default, at `medium` confidence. Its
   question asks first whether the sentence sets an all-word against its
   negation, and gives "no such pair" its own level, so a plain "X, but
