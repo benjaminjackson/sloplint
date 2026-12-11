@@ -14,6 +14,7 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   sentence that opens with "there is no". A verb that performs an absence
   ("publishes no budget") still flags.
 - `maxim`, `names-nothing`, `stock-figure`, `device-before-claim` and `positive-form` no longer flag a sentence that reports what a named or described person said, quoted or in reported speech. A tagline or script line the document writes for someone to say still flags in `maxim`, `stock-figure` and `device-before-claim`.
+- `device-before-claim` also passes reported speech in the present or habitual tense ("X says", "X likes to say"). A saying credited to nobody in particular ("as they say") still flags.
 
 ### [0.4.0] - 2026-12-11
 
