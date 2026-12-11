@@ -121,7 +121,7 @@ RSpec.describe ProbeCorpus do
   end
 
   it "freezes every incident at a capture dated on or before the capture cutoff" do
-    timestamps = ProbeCorpus::INCIDENTS.map { |row| row[3] }.compact
+    timestamps = ProbeCorpus::INCIDENTS.map { |row| row[3] }
     expect(timestamps).to all(match(/\A\d{14}\z/).and(be <= ProbeCorpus::CAPTURE_CUTOFF))
   end
 
