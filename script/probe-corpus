@@ -1,7 +1,7 @@
 #!/usr/bin/env ruby
 # frozen_string_literal: true
 
-# Probe rules against the engineering corpus: the register an agent runs sloplint on, and the corpus for reading hits.
+# Probe rules against the register corpus: the register an agent runs sloplint on, and the corpus for reading hits.
 # Seven registers of about 100k prose words each, all written on or before 2022-12-31, code removed:
 #   readmes    READMEs of top-starred repos across ten language groups
 #   design     Rust RFCs, Python PEPs, Kubernetes KEPs, Go proposals
@@ -11,8 +11,8 @@
 #   reports    Congressional Research Service reports, from EveryCRSReport
 #   posts      18F blog posts
 #
-#   script/probe-eng fetch [ROOT]      build ROOT/.corpus/eng (ROOT defaults to this repo); needs git, curl, network
-#   script/probe-eng RULE [RULE...]    per register: words, hits, hits per 1k words; then every hit with file:line and passage
+#   script/probe-corpus fetch [ROOT]      build ROOT/.corpus/registers (ROOT defaults to this repo); needs git, curl, network
+#   script/probe-corpus RULE [RULE...]    per register: words, hits, hits per 1k words; then every hit with file:line and passage
 #
 # A judge rule (one of Sloplint::Judge::RULES) reads a fixed 25,000-word sample per register, makes paid calls,
 # and prints the cost. RAID (script/probe-raid) stays the floor for rates; this corpus is for reading hits.
@@ -24,10 +24,10 @@ require "open3"
 require "tmpdir"
 require_relative "../lib/sloplint"
 
-module ProbeEng
+module ProbeCorpus
   module_function
 
-  DIR = File.expand_path("../.corpus/eng", __dir__)
+  DIR = File.expand_path("../.corpus/registers", __dir__)
   REGISTERS = %w[readmes design reference incidents guidance reports posts].freeze
   SEED = 20_221_231
   CUTOFF = "2022-12-31"
@@ -66,8 +66,8 @@ module ProbeEng
     end
     unknown = ids - regex_rules.map(&:id) - judge_rules.map(&:id)
     raise ArgumentError, "unknown rule: #{unknown.join(', ')}" unless unknown.empty?
-    raise ArgumentError, "usage: script/probe-eng RULE [RULE...]" if ids.empty?
-    raise ArgumentError, "no corpus at #{corpus}; run script/probe-eng fetch" unless REGISTERS.all? { |r| Dir.exist?(File.join(corpus, r)) }
+    raise ArgumentError, "usage: script/probe-corpus RULE [RULE...]" if ids.empty?
+    raise ArgumentError, "no corpus at #{corpus}; run script/probe-corpus fetch" unless REGISTERS.all? { |r| Dir.exist?(File.join(corpus, r)) }
 
     unless regex_rules.empty?
       sources = REGISTERS.to_h { |register| [register, whole_register(corpus, register)] }
@@ -78,7 +78,7 @@ module ProbeEng
     end
     return if judge_rules.empty?
 
-    err.puts("script/probe-eng: #{judge_rules.map(&:id).join(', ')} is a judge rule: this run makes paid calls to the " \
+    err.puts("script/probe-corpus: #{judge_rules.map(&:id).join(', ')} is a judge rule: this run makes paid calls to the " \
              "judge backend over a #{JUDGE_SAMPLE_WORDS}-word sample per register.")
     backend ||= Sloplint::Judge::Backend.load
     sources = REGISTERS.to_h { |register| [register, judge_sample(corpus, register)] }
@@ -122,7 +122,7 @@ module ProbeEng
 
   # Prints the table (words, hits, hits per 1k words per register), then every hit with file:line and its passage.
   def report(rules, scope, sources, found, corpus, out)
-    out.puts("#{rules.map(&:id).join(', ')} on .corpus/eng (#{scope})")
+    out.puts("#{rules.map(&:id).join(', ')} on .corpus/registers (#{scope})")
     out.puts(format("%-10s %8s %6s %8s", "register", "words", "hits", "per 1k"))
     REGISTERS.each do |register|
       words = sources[register].sum { |_label, text| text.split.size }
@@ -148,7 +148,7 @@ module ProbeEng
   end
 
   # ---------------------------------------------------------------------------
-  # Fetch: rebuilds .corpus/eng from pinned sources, the same files every run.
+  # Fetch: rebuilds .corpus/registers from pinned sources, the same files every run.
   #   - git sources are pinned to the last commit on or before 2022-12-31 (PINS) and sampled with SEED;
   #   - README sources are a fixed list of repos, each pinned to a SHA;
   #   - incident reports are a fixed URL list, fetched from the Wayback Machine snapshot nearest 2023-01-01,
@@ -820,7 +820,7 @@ module ProbeEng
   end
 
   # Reports: Congressional Research Service reports from EveryCRSReport, one version each.
-  # Chosen once by choose_crs (script/probe-eng choose-crs) and frozen here, so a fetch downloads only these files:
+  # Chosen once by choose_crs (script/probe-corpus choose-crs) and frozen here, so a fetch downloads only these files:
   # report numbers from reports.csv in the order of SHA-256 of "SEED:number"; for each, the newest version dated on
   # or before CUTOFF that has HTML written as HTML (not converted from the PDF, which loses the headings); kept if
   # MIN_WORDS..MAX_WORDS after cleaning; stopped at REPORTS_TARGET words.
@@ -935,8 +935,8 @@ module ProbeEng
   def write_readme
     totals = @manifest.group_by(&:first).transform_values { |rows| [rows.length, rows.sum(&:last)] }
     lines = []
-    lines << "Engineering prose reading corpus for sloplint rule probes. Never committed."
-    lines << "Built by script/probe-eng fetch (seed #{SEED}). Rebuild: script/probe-eng fetch"
+    lines << "Register corpus for reading sloplint rule probe hits. Never committed."
+    lines << "Built by script/probe-corpus fetch (seed #{SEED}). Rebuild: script/probe-corpus fetch"
     lines << ""
     lines << "Date cutoff: text written on or before #{CUTOFF}."
     lines << "  Git sources: last commit on or before #{CUTOFF} (SHAs in MANIFEST.tsv)."
@@ -964,16 +964,16 @@ module ProbeEng
     lines << "    Liquid tags are dropped. LICENSE.md at each pinned commit: US government work in the public domain, plus CC0 1.0."
     lines << "  - posts/: 18F blog _posts/*.md drawn at random with seed #{SEED} to about 100k words. LICENSE.md at the pin:"
     lines << "    post text is US government work in the public domain plus CC0; the site's style files and some images are not."
-    lines << "  - reports/: Congressional Research Service reports from EveryCRSReport, a fixed list in script/probe-eng (CRS)."
+    lines << "  - reports/: Congressional Research Service reports from EveryCRSReport, a fixed list in script/probe-corpus (CRS)."
     lines << "    Only HTML that CRS published as HTML is used, not HTML made from the PDF. Tables, footnotes and contents dropped."
     lines << "    CRS reports are US government work, but some quote third-party material; quote only text CRS wrote."
     File.write(File.join(@out, "README.txt"), lines.join("\n") + "\n")
   end
 
-  # Rebuilds root/.corpus/eng: clears the registers, writes every document, MANIFEST.tsv and README.txt.
+  # Rebuilds root/.corpus/registers: clears the registers, writes every document, MANIFEST.tsv and README.txt.
   def fetch(root = File.expand_path("..", __dir__))
     load_nokogiri
-    @out = File.join(root, ".corpus", "eng")
+    @out = File.join(root, ".corpus", "registers")
     @manifest = []
     REGISTERS.each do |register|
       FileUtils.rm_rf(File.join(@out, register))
@@ -1012,16 +1012,16 @@ end
 
 if $PROGRAM_NAME == __FILE__
   if ARGV.first == "fetch"
-    ProbeEng.fetch(*ARGV.drop(1).map { |root| File.expand_path(root) })
+    ProbeCorpus.fetch(*ARGV.drop(1).map { |root| File.expand_path(root) })
     exit
   end
   if ARGV.first == "choose-crs"
-    ProbeEng.load_nokogiri
-    ProbeEng.choose_crs
+    ProbeCorpus.load_nokogiri
+    ProbeCorpus.choose_crs
     exit
   end
   begin
-    ProbeEng.probe(ARGV)
+    ProbeCorpus.probe(ARGV)
   rescue ArgumentError => e
     abort e.message
   end
