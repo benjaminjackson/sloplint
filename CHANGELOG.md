@@ -143,6 +143,11 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   the document pointing at itself ("this entire writeup"). A position that
   is the thing's own name (step 4, the second retry, Q3), a which-clause
   about named things, and a pronoun pointing at something just named pass.
+- New sentence rule `made-up-term` (`info`, `low`, off by default): a
+  phrase the writer made up and uses as the name of a thing, a step or a
+  check, which nobody in the field says and the reader cannot look up.
+  Ordinary English, a term of art however specialized, a proper name or
+  identifier, and a term the text defines pass.
 - New sentence rule `device-before-claim` (`info`, `medium`): a sentence
   that makes its claim through a device -- a mirror or matched pair, a
   riddle, a held-back answer, a singled-out position in a list, a coined
