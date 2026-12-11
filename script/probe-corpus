@@ -1,7 +1,7 @@
 #!/usr/bin/env ruby
 # frozen_string_literal: true
 
-# Probe rules against the register corpus: the register an agent runs sloplint on, and the corpus for reading hits.
+# Probe rules against the register corpus: human prose of the kinds an agent writes, and the corpus for reading hits.
 # Seven registers of about 100k prose words each, all written on or before 2022-12-31, code removed:
 #   readmes    READMEs of top-starred repos across ten language groups
 #   design     Rust RFCs, Python PEPs, Kubernetes KEPs, Go proposals
