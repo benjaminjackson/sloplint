@@ -85,7 +85,8 @@ module ProbeCorpus
     backend ||= Sloplint::Judge::Backend.load
     sources = REGISTERS.to_h { |register| [register, judge_sample(corpus, register)] }
     found = sources.to_h do |register, list|
-      result = Sloplint::Judge::Engine.scan_sources(list, name: "judge cost, #{register}:", err: out, rules: judge_rules, backend:)
+      result = Sloplint::Judge::Engine.scan_sources(list, name: "judge cost, #{register}:", err: out, rules: judge_rules, backend:,
+                                                         min_confidence: "low")
       [register, result.notes]
     end
     report(judge_rules, "#{JUDGE_SAMPLE_WORDS}-word sample per register, seed #{SEED}", sources, found, corpus, out)

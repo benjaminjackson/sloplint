@@ -90,7 +90,9 @@ guidance (18F guides), reports (Congressional Research Service) and blog posts
 pinned sources, and `script/probe-corpus RULE` prints hits per thousand words per
 register, then every hit with its file, line and passage. Reuse it rather than
 building another. A judge rule reads a fixed 25,000-word sample per register,
-makes paid calls, and prints what they cost. RAID stays the floor for rates;
+makes paid calls, and prints what they cost. It reads at `--min-confidence low`,
+the default, so it sees every hit a default run reports; rates from before
+that change were read at medium and run lower. RAID stays the floor for rates;
 the register corpus is where hits get read.
 
 None of the reading is committed — see "Provenance" in `docs/SPEC.md`. What the
