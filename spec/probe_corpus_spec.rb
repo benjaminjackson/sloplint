@@ -3,16 +3,16 @@
 require "stringio"
 require "tmpdir"
 require_relative "support/fake_backend"
-load File.expand_path("../script/probe-eng", __dir__)
+load File.expand_path("../script/probe-corpus", __dir__)
 
-# script/probe-eng against a tiny synthetic corpus: the judge path runs on a stub backend, never a live one.
-RSpec.describe ProbeEng do
+# script/probe-corpus against a tiny synthetic corpus: the judge path runs on a stub backend, never a live one.
+RSpec.describe ProbeCorpus do
   # Three-sentence paragraphs so the paragraph rules have something to ask about.
   paragraph = "The parser reads the file. It builds a tree. Then it returns the tree.\n\n"
 
   around do |example|
     Dir.mktmpdir do |dir|
-      ProbeEng::REGISTERS.each do |register|
+      ProbeCorpus::REGISTERS.each do |register|
         FileUtils.mkdir_p(File.join(dir, register))
         File.write(File.join(dir, register, "a.md"), paragraph * 3)
         File.write(File.join(dir, register, "b.md"), paragraph * 2)
@@ -88,7 +88,7 @@ RSpec.describe ProbeEng do
   end
 
   it "takes the same judge sample every time, within the word budget, each text a prefix of its file" do
-    stub_const("ProbeEng::JUDGE_SAMPLE_WORDS", 50)
+    stub_const("ProbeCorpus::JUDGE_SAMPLE_WORDS", 50)
     sample = described_class.judge_sample(@corpus, "design")
 
     expect(described_class.judge_sample(@corpus, "design")).to eq(sample)
