@@ -420,6 +420,16 @@ RSpec.describe Sloplint::CLI do
       expect(out).to include("No fluff, no filler, no jargon.")
     end
 
+    it "shortens long fixtures and caps the examples it shows" do
+      _, out = run(["explain", "phrase-echo"])
+      expect(out.lines.size).to be < 30
+      expect(out).not_to match(/(\bword\b ){6}/)
+      expect(out).not_to match(/(слово ){6}/)
+      expect(out).to include("… 399 words …")
+      expect(out).to match(/\(and \d+ more\)/)
+      expect(out).not_to include('\n')
+    end
+
     it "warns on stderr, not stdout, when --strict reports low-confidence notes" do
       argv = ["check", "--strict", "--select", "genuinely", "-o", "json", "-"]
       _, out, err = run(argv, stdin_text: "This is a genuinely hard problem.\n")
