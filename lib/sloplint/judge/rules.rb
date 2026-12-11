@@ -610,8 +610,8 @@ module Sloplint
           "criteria" => [
             { "what" => "A saying. It states how things always go for anyone, in a turned phrase that could be lifted out and quoted on its own: every X is Y until Z, nobody does X until Y, you learn X the day Y, X stops being Y the moment Z, the X you Y is the one that Z. It is still a saying when the sentences around it are the example that illustrates it, or when it is about people rather than code.",
               "examples" => ["A cache you never invalidate is a bug you haven't met yet.", "Nobody values a backup until the day they need a restore.", "Every quick fix becomes a permanent one.", "The meeting you skip is the one where they decide."] },
-            { "what" => "Not a saying. It states a fact about this system, team or event; or it says in plain words how a particular tool, protocol, data structure or piece of code behaves, which a reader could test; or it is a step, a requirement or a decision.",
-              "examples" => ["The queue holds 40,000 messages before the broker starts rejecting writes.", "A TCP connection in TIME_WAIT holds its port for twice the maximum segment lifetime.", "Writes to the ledger must be append-only, so a correction is a new row.", "Priya owns the billing client."] }
+            { "what" => "Not a saying. It states a fact about this system, team or event; or it says in plain words how a particular tool, protocol, data structure or piece of code behaves, which a reader could test; or it is a step, a requirement or a decision. Or it reports, in the past tense, a saying that a named or described person already said, quoted or in reported speech (she said, he told them): the words are a fact about what they said. A line in quotation marks that the document writes for someone to say or print later, a tagline, a slogan, a sign or a script line, is the writer's own saying: judge that quoted line as if it stood alone.",
+              "examples" => ["The queue holds 40,000 messages before the broker starts rejecting writes.", "A TCP connection in TIME_WAIT holds its port for twice the maximum segment lifetime.", "Writes to the ledger must be append-only, so a correction is a new row.", "Priya owns the billing client.", "\"Defence wins you titles,\" the manager told reporters after the semi-final."] }
           ]
         },
         flag: { level: 0 },
@@ -619,11 +619,14 @@ module Sloplint
         suggestion: "Cut the saying and let the fact beside it make the point, or replace it with the fact.",
         examples_bad: [
           "A dashboard nobody looks at is a postmortem waiting to happen.",
-          "The rollback you never test is the one that fails when you need it."
+          "The rollback you never test is the one that fails when you need it.",
+          "The release banner will read: \"Every outage is a lesson you pay for twice.\""
         ],
         examples_ok: [
           "The dashboard for queue depth has had no viewers in the last 90 days.",
-          "Adding a column with a volatile default rewrites the whole table in Postgres."
+          "Adding a column with a volatile default rewrites the whole table in Postgres.",
+          "Dana's answer at the retro was blunt: \"every shortcut you take in March comes back as a ticket in June.\"",
+          "The support lead told us a customer who complains twice never complains a third time."
         ],
         rationale: "A sentence that reaches for a general rule about how things always go tells the reader nothing about this case, whatever specific sentences sit next to it. Medium because the question turns on the sentence's shape, a turned phrase that could stand alone, not on a fixed list of words, and a plain general statement of fact ('adding a volatile-default column rewrites the table') has to be told apart from an aphorism with the same short, declarative build."
       ),
