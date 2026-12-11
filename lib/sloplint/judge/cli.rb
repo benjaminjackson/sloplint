@@ -74,7 +74,8 @@ module Sloplint
           err.puts("run `sloplint-judge rules` to list them.")
           return 2
         end
-        rules = Sloplint::CLI.select_rules(select, ignore, opts.fetch(:min_confidence, "low"), RULES)
+        min_confidence = opts.fetch(:min_confidence, "low")
+        rules = Sloplint::CLI.select_rules(select, ignore, min_confidence, RULES)
 
         # Only the read is invalid input. An ArgumentError out of the run is
         # a bug in this code, and it raises like one instead of sending the
@@ -106,8 +107,7 @@ module Sloplint
         end
 
         backend = load_backend(opts[:backend], err:) or return 2
-        result = Engine.scan_sources(sources, name: "sloplint-judge", err:, rules:, backend:, markdown:, register: opts[:register],
-                                                min_confidence: opts.fetch(:min_confidence, "low"))
+        result = Engine.scan_sources(sources, name: "sloplint-judge", err:, rules:, backend:, markdown:, register: opts[:register], min_confidence:)
         # Nothing asked is nothing examined, and exit 0 would report that the
         # judge read the document and found nothing in it. The same reason
         # empty input is a usage error, and the same exit code.

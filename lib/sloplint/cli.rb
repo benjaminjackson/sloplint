@@ -59,8 +59,6 @@ module Sloplint
         "Use --min-confidence low, which is the default, or leave the flag out."
     end
 
-    LEVELS = CONFIDENCE_RANK.keys.reverse.freeze
-
     # The --min-confidence switch, shared with sloplint-judge's check parser.
     # Stores the level under opts[:min_confidence]; anything else is a usage
     # error that names the three levels.
@@ -69,8 +67,9 @@ module Sloplint
            "Default: low, which reports every note. Low-confidence notes are places",
            "to look, not findings. medium leaves out the low-confidence rules and",
            "#{judge_line}.",
-           "high runs only the high-confidence rules and reports only high-confidence notes.") do |v|
-        raise OptionParser::InvalidArgument, "#{v} (expected low, medium or high)" unless LEVELS.include?(v)
+           "high runs only the high-confidence rules and reports only high-confidence notes.",
+           "A rule named by id in --select runs at any level.") do |v|
+        raise OptionParser::InvalidArgument.new(v, "(expected low, medium or high)") unless CONFIDENCE_RANK.key?(v)
 
         opts[:min_confidence] = v
       end
@@ -282,7 +281,7 @@ module Sloplint
       low = notes.count { |n| n.confidence == "low" }
       if err && low.positive?
         err.puts("#{low} of #{notes.size} notes are low confidence. They are places to look, " \
-                 "not findings: do not rewrite on their word alone. --min-confidence medium leaves them out.")
+                 "not findings: do not rewrite on their word alone.")
       end
       if format == "json"
         out.puts(Output.format_json(notes, by_path:, judge:))

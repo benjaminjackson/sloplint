@@ -330,10 +330,12 @@ RSpec.describe "the --judge flag and the sloplint-judge executable" do
       end
     end
 
-    it "refuses a value other than low, medium or high, and names the three" do
-      code, out, err = run(Sloplint::Judge::CLI, ["check", "--min-confidence", "banana", "-"], stdin_text: document)
-      expect([code, out]).to eq([2, ""])
-      expect(err).to include("banana", "low, medium or high")
+    it "refuses a value other than low, medium or high, and names the three, in either form" do
+      [["--min-confidence", "banana"], ["--min-confidence=banana"]].each do |flag|
+        code, out, err = run(Sloplint::Judge::CLI, ["check", *flag, "-"], stdin_text: document)
+        expect([code, out]).to eq([2, ""])
+        expect(err).to include("banana", "(expected low, medium or high)")
+      end
     end
 
     it "says --strict was removed and what replaces it" do
@@ -342,9 +344,6 @@ RSpec.describe "the --judge flag and the sloplint-judge executable" do
         expect([code, out]).to eq([2, ""])
         expect(err).to include("--strict was removed", "--min-confidence low", "default")
       end
-      code, _, err = run(Sloplint::CLI, ["check", "--judge", "--strict", "-"], stdin_text: document)
-      expect(code).to eq(2)
-      expect(err).to include("--strict was removed")
     end
   end
 

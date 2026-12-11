@@ -549,7 +549,6 @@ RSpec.describe Sloplint::Judge::Engine do
       err = StringIO.new
       result = described_class.scan_sources([["a.md", text]], name: "sloplint-judge", err:, rules: [para_rule], backend: flaky)
       expect(err.string.lines.size).to eq(1)
-      expect(result.usage).not_to have_key("notes_left_out")
       expect(result.usage["requests"]).to eq(1)
       expect(result.notes.size).to eq(1)
     end

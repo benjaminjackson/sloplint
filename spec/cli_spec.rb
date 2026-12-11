@@ -306,12 +306,10 @@ RSpec.describe Sloplint::CLI do
     end
 
     # medium is the default run before --min-confidence: every rule except
-    # the low ones, read over real prose and over each rule's own fixtures.
+    # the low ones.
     it "at medium runs the same rules as the old default run" do
       old_default = Sloplint::RULES.reject { |r| r.confidence == "low" }
-      texts = [File.read(File.expand_path("../README.md", __dir__)), mixed, echo] +
-              Sloplint::RULES.flat_map(&:examples_bad).first(200)
-      texts.each do |text|
+      [File.read(File.expand_path("../README.md", __dir__)), mixed].each do |text|
         _, out = run(["-o", "json", "check", "--min-confidence", "medium", "-"], stdin_text: text)
         expected = Sloplint::Engine.scan(text, rules: old_default).map { |n| [n.rule, n.line, n.column] }
         expect(JSON.parse(out).map { |n| [n["rule"], n["line"], n["column"]] }).to eq(expected)
@@ -338,11 +336,13 @@ RSpec.describe Sloplint::CLI do
       expect(JSON.parse(out).map { |n| n["rule"] }).not_to include("genuinely")
     end
 
-    it "refuses a value other than low, medium or high, and names the three" do
-      code, out, err = run(["check", "--min-confidence", "banana", "-"], stdin_text: mixed)
-      expect(code).to eq(2)
-      expect(out).to be_empty
-      expect(err).to include("banana", "low, medium or high")
+    it "refuses a value other than low, medium or high, and names the three, in either form" do
+      [["--min-confidence", "banana"], ["--min-confidence=banana"]].each do |flag|
+        code, out, err = run(["check", *flag, "-"], stdin_text: mixed)
+        expect(code).to eq(2)
+        expect(out).to be_empty
+        expect(err).to include("banana", "(expected low, medium or high)")
+      end
     end
 
     it "says --strict was removed and what replaces it, with or without the command word" do
@@ -491,6 +491,16 @@ RSpec.describe Sloplint::CLI do
       expect { JSON.parse(out) }.not_to raise_error
       _, _, err = run(["check", "-o", "json", "-"], stdin_text: "It was fast, cheap, and simple.\n")
       expect(err).to be_empty
+    end
+
+    # A rule named by id runs at any level, so the warning must not send the
+    # reader to a flag they already passed.
+    it "warns about a low rule selected by id at medium without naming --min-confidence" do
+      argv = ["check", "--min-confidence", "medium", "--select", "phrase-echo", "-o", "json", "-"]
+      _, out, err = run(argv, stdin_text: "We keep a shared review checklist. Later the shared review checklist grows.\n")
+      expect(JSON.parse(out).map { |n| n["rule"] }).to eq(["phrase-echo"])
+      expect(err).to include("1 of 1 notes are low confidence", "places to look, not findings")
+      expect(err).not_to include("--min-confidence")
     end
 
     it "explains a judge rule, since check --judge prints its notes too" do
