@@ -598,8 +598,8 @@ module Sloplint
         message: "Sentence names something with a phrase the reader cannot look up.",
         suggestion: "Say what it is in plain words, use the field's term, or define the phrase where it first appears.",
         examples_bad: [
-          "Before the release goes out, the build runs the shape pass over every config file.",
-          "Orders that fail the price agreement step go back to the seller with no reason given.",
+          "Before the release goes out, the build runs the hush pass over every config file.",
+          "Orders that fail the price harmony step go back to the seller with no reason given.",
           "Finance put vendor cost at the top of the list and signed off on the ledger kit. Stripe's invoicing API bills each customer on the first of the month."
         ],
         examples_ok: [
