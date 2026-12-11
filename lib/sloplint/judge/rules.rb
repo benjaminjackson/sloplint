@@ -599,7 +599,7 @@ module Sloplint
           "The nightly backup finished late because the disk was full.",
           "A canary release keeps the blast radius of a bad build to one percent of traffic."
         ],
-        rationale: "A made-up label reads like a name, but it is the only name the reader gets: nobody in the field says it and it cannot be looked up, so the reader has to guess which thing it means. name-the-thing flags a stand-in for a name that exists; this flags a phrase standing where no name was given. phrase-echo flags a phrase repeated; one use is enough here. A term of art, however specialized, a proper name or identifier, and a term the text defines before or where it uses it all pass. A term defined outside the text the model sees, in another document or far earlier, can still flag."
+        rationale: "A made-up label reads like a name, but it is the only name the reader gets: nobody in the field says it and it cannot be looked up, so the reader has to guess which thing it means. name-the-thing flags a stand-in for a name that exists; this flags a phrase standing where no name was given. phrase-echo flags a phrase repeated; one use is enough here. A term of art, however specialized, a proper name or identifier, and a term the text defines before or where it uses it all pass. The model sees only the text since the nearest heading above the sentence, at most 1,500 characters of it, and none for a list item, so a term defined before that heading or further back can still flag."
       ),
       Rule.new(
         id: "maxim", category: "sentence", unit: :sentence, severity: "info", confidence: "medium",
