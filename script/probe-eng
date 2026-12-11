@@ -861,8 +861,7 @@ module ProbeEng
   # The newest version of one parsed report JSON dated on or before CUTOFF with HTML made as HTML, as
   # [date, file path], or nil when there is none. HTML that EveryCRSReport made from the PDF says "source": "pymupdf".
   def crs_version(report)
-    candidates = report.fetch("versions").select { |version| version["date"].to_s <= CUTOFF }
-    candidates.sort_by { |version| version["date"] }.reverse_each do |version|
+    report.fetch("versions").select { |version| version["date"].to_s <= CUTOFF }.sort_by { |version| version["date"] }.reverse_each do |version|
       html = version.fetch("formats", []).find { |format| format["format"] == "HTML" && format["source"].nil? }
       return [version["date"], html["filename"]] if html
     end
@@ -886,7 +885,13 @@ module ProbeEng
     buffer = []
     html_to_blocks(document.at_css("body"), blocks, buffer)
     flush(buffer, blocks)
-    clean(blocks.join("\n\n"), :md)
+    clean(strip_redactions(blocks.join("\n\n")), :md)
+  end
+
+  # Removes EveryCRSReport's redaction placeholders ("[author name scrubbed]", "[email address scrubbed]") and the
+  # empty parentheses a pair of them leaves behind. They are not CRS prose.
+  def strip_redactions(text)
+    text.gsub(/ ?\[[^\]\n]*\bscrubbed\]/, "").gsub(/ ?\(,?\)/, "")
   end
 
   # Walks reports.csv in seeded order and prints the CRS list to paste above. Run once; reads JSON one at a time.
@@ -900,8 +905,7 @@ module ProbeEng
       break if total >= REPORTS_TARGET
 
       json = fetch_url("#{CRS_SITE}/reports/#{number}.json") or next
-      version = crs_version(JSON.parse(json)) or next
-      date, path = version
+      (date, path = crs_version(JSON.parse(json))) or next # parentheses: a bare multiple assignment cannot take "or"
       html = fetch_url("#{CRS_SITE}/#{path}") or next
       words = word_count(crs_text(html))
       next if words < MIN_WORDS || words > MAX_WORDS

@@ -42,7 +42,6 @@ RSpec.describe ProbeEng do
 
     expect(err.string).to be_empty
     expect(out.string).to match(/^register\s+words\s+hits\s+per 1k$/)
-    expect(out.string).to match(/^incidents\s+70\s+\d+\s+[\d.]+$/)
     %w[readmes design reference incidents guidance reports posts].each do |register|
       expect(out.string).to match(/^#{register}\s+70\s+\d+\s+[\d.]+$/)
     end
@@ -58,6 +57,11 @@ RSpec.describe ProbeEng do
            "Read the [guide]({{ site.baseurl }}/guide/) before you start the work.\n"
     cleaned = described_class.clean(page, :jekyll)
     expect(cleaned).to eq("# Heading\n\nRead the guide before you start the work.\n")
+  end
+
+  it "removes EveryCRSReport redaction placeholders and keeps the sentence around them" do
+    text = "The guide was written by [author name scrubbed], an analyst ([email address scrubbed], [phone number scrubbed])."
+    expect(described_class.strip_redactions(text)).to eq("The guide was written by, an analyst.")
   end
 
   describe ".crs_version" do
