@@ -7,6 +7,15 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### [Unreleased]
 
+- `--strict` is removed, and passing it is a usage error (exit 2) that names
+  the replacement. `--min-confidence low|medium|high` takes its place.
+  The default, `low`, runs every rule and keeps the answers the model was
+  unsure of; `medium` leaves out the low-confidence rules and answers;
+  `high` runs only the high-confidence rules and keeps only answers in
+  the high band. A rule named by id in `--select` runs at any level.
+- Each request is asked once. A default run no longer asks a second time
+  before it reports a note, and the JSON `judge` block no longer carries
+  `notes_left_out`.
 - `device-before-claim` no longer flags a sentence that reports which of
   several parties did something, or that only one did, unless it claims that place is the one that matters.
 - `positive-form` passes an absence stated as a property whatever the
@@ -296,6 +305,15 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   command is refused with exit 2.
 
 ## sloplint
+
+## [Unreleased]
+
+### Changed
+
+- `--strict` is removed, and passing it is a usage error (exit 2) that names
+  the replacement. `check --min-confidence low|medium|high` takes its place,
+  and the default, `low`, runs the low-confidence rules too. `medium` is the
+  old default. `rules` and `explain` no longer mark a rule "off by default".
 
 ## [0.12.0] - 2026-12-11
 

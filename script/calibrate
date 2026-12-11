@@ -208,7 +208,7 @@ def run(opts)
   # A rare flag barely moves the rank statistic above: most units sit at the clean level on
   # both sides, and small differences in how surely they sit there decide the order. The
   # count of units `check` would report is the other half of the picture.
-  puts "\nflagged units at confidence >= 0.5 (what check reports without --strict), per side"
+  puts "\nflagged units at confidence >= 0.5 (what check reports at --min-confidence medium), per side"
   table.(["human"] + sides) do |rows, _|
     rows.empty? ? "-" : "#{rows.count { |x| x[:flagged] && x[:confidence] >= 0.5 }} / #{rows.size}"
   end

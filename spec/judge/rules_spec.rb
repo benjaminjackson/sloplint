@@ -21,12 +21,6 @@ RSpec.describe "Sloplint::Judge::RULES" do
     rules.each { |r| expect(doc).to include("**#{r.id}**"), "#{r.id} missing from docs/JUDGE.md" }
   end
 
-  it "names the low-confidence rules in docs/JUDGE.md" do
-    doc = File.read(File.expand_path("../../docs/JUDGE.md", __dir__), encoding: "UTF-8")
-    low = rules.select { |r| r.confidence == "low" }.map { |r| "`#{r.id}`" }
-    expect(doc).to include("#{low[0..-2].join(", ")} and #{low[-1]} sit there.")
-  end
-
   Sloplint::Judge::RULES.each do |rule|
     describe rule.id do
       it "is well formed" do
@@ -130,10 +124,10 @@ RSpec.describe "Sloplint::Judge::RULES" do
     # model has wrong still fails: this hides sampling noise, not a wrong
     # pin.
     def flags?(rule, ex, backend)
-      draws = Array.new(2) { Sloplint::Judge::Engine.scan(ex, rules: [rule], backend: backend, strict: true).notes.any? { _1.rule == rule.id } }
+      draws = Array.new(2) { Sloplint::Judge::Engine.scan(ex, rules: [rule], backend: backend, min_confidence: "low").notes.any? { _1.rule == rule.id } }
       return draws.first if draws.uniq.size == 1
 
-      Sloplint::Judge::Engine.scan(ex, rules: [rule], backend: backend, strict: true).notes.any? { _1.rule == rule.id }
+      Sloplint::Judge::Engine.scan(ex, rules: [rule], backend: backend, min_confidence: "low").notes.any? { _1.rule == rule.id }
     end
 
     Sloplint::Judge::RULES.each do |rule|

@@ -35,7 +35,7 @@ module Sloplint
         else cmd_check(argv.unshift(command), opts, out:, err:, stdin:)
         end
       rescue OptionParser::ParseError => e
-        err.puts("sloplint-judge: #{e.message}")
+        err.puts("sloplint-judge: #{Sloplint::CLI.parse_error_message(e)}")
         2
       rescue BackendError => e
         err.puts("sloplint-judge: backend failure: #{e.message}")
@@ -45,7 +45,6 @@ module Sloplint
       # ── check ───────────────────────────────────────────────────────────────
       def cmd_check(argv, opts, out:, err:, stdin:)
         markdown = true
-        strict = false
         select = nil
         ignore = nil
         help = false
@@ -57,10 +56,7 @@ module Sloplint
                "matter, an indented code block, a lone HTML or code-span line) always drops.") { markdown = true }
           o.on("--select IDS", "Only run these rules (comma-separated rule ids or categories).") { |v| select = v.split(",").map(&:strip) }
           o.on("--ignore IDS", "Skip these rules (comma-separated rule ids or categories).") { |v| ignore = v.split(",").map(&:strip) }
-          o.on("--strict", "Run the rules that are off by default, which puts more questions in",
-               "each request; keep low-confidence notes; and ask once instead of twice",
-               "before reporting a note. Low-confidence notes are places to look,",
-               "not findings.") { strict = true }
+          Sloplint::CLI.min_confidence_option(o, opts, "the answers the model was unsure of")
           o.on("--register TEXT", "Who reads the document (default: #{Engine::DEFAULT_REGISTER}).") { |v| opts[:register] = v }
           o.on("--backend NAME", "Which adapter to use.") { |v| opts[:backend] = v }
           # OptionParser answers -h itself when nobody else does, and it
@@ -78,7 +74,7 @@ module Sloplint
           err.puts("run `sloplint-judge rules` to list them.")
           return 2
         end
-        rules = Sloplint::CLI.select_rules(select, ignore, strict, RULES)
+        rules = Sloplint::CLI.select_rules(select, ignore, opts.fetch(:min_confidence, "low"), RULES)
 
         # Only the read is invalid input. An ArgumentError out of the run is
         # a bug in this code, and it raises like one instead of sending the
@@ -110,7 +106,8 @@ module Sloplint
         end
 
         backend = load_backend(opts[:backend], err:) or return 2
-        result = Engine.scan_sources(sources, name: "sloplint-judge", err:, rules:, backend:, markdown:, register: opts[:register], strict:)
+        result = Engine.scan_sources(sources, name: "sloplint-judge", err:, rules:, backend:, markdown:, register: opts[:register],
+                                                min_confidence: opts.fetch(:min_confidence, "low"))
         # Nothing asked is nothing examined, and exit 0 would report that the
         # judge read the document and found nothing in it. The same reason
         # empty input is a usage error, and the same exit code.
@@ -121,7 +118,7 @@ module Sloplint
           return 2
         end
 
-        Sloplint::CLI.emit(result.notes, opts[:format], out:, by_path: sources.count { |label, _| label != "-" } > 1, judge: result.usage, err:, strict:)
+        Sloplint::CLI.emit(result.notes, opts[:format], out:, by_path: sources.count { |label, _| label != "-" } > 1, judge: result.usage, err:)
         result.notes.empty? ? 0 : 1
       end
 

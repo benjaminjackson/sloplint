@@ -46,14 +46,39 @@ module Sloplint
         cmd_check(argv.unshift(command), opts, out:, err:, stdin:)
       end
     rescue OptionParser::ParseError => e
-      err.puts("sloplint: #{e.message}")
+      err.puts("sloplint: #{parse_error_message(e)}")
       2
+    end
+
+    # --strict was removed, and a script that still passes it is told what
+    # replaced it instead of being called unknown. Shared with sloplint-judge.
+    def parse_error_message(error)
+      return error.message unless error.is_a?(OptionParser::InvalidOption) && error.args.first == "--strict"
+
+      "--strict was removed: low-confidence rules and notes are reported by default now. " \
+        "Use --min-confidence low, which is the default, or leave the flag out."
+    end
+
+    LEVELS = CONFIDENCE_RANK.keys.reverse.freeze
+
+    # The --min-confidence switch, shared with sloplint-judge's check parser.
+    # Stores the level under opts[:min_confidence]; anything else is a usage
+    # error that names the three levels.
+    def min_confidence_option(o, opts, judge_line)
+      o.on("--min-confidence low|medium|high", "Report only notes at this confidence or above.",
+           "Default: low, which reports every note. Low-confidence notes are places",
+           "to look, not findings. medium leaves out the low-confidence rules and",
+           "#{judge_line}.",
+           "high runs only the high-confidence rules and reports only high-confidence notes.") do |v|
+        raise OptionParser::InvalidArgument, "#{v} (expected low, medium or high)" unless LEVELS.include?(v)
+
+        opts[:min_confidence] = v
+      end
     end
 
     # ── check ───────────────────────────────────────────────────────────────
     def cmd_check(argv, opts, out:, err:, stdin:)
       markdown = true
-      strict = false
       select = nil
       ignore = nil
       judge = false
@@ -67,9 +92,7 @@ module Sloplint
         o.on("--markdown", "Still accepted; changes nothing. Code, HTML comments and URLs are always skipped.") { markdown = true }
         o.on("--select IDS", "Only run these rules (comma-separated rule ids or category names).") { |v| select = v.split(",").map(&:strip) }
         o.on("--ignore IDS", "Skip these rules (comma-separated rule ids or category names).") { |v| ignore = v.split(",").map(&:strip) }
-        o.on("--strict", "Run every rule, including the ones that are off by default;",
-             "with --judge, that puts more questions in each request, and a note is reported after one ask instead of two.",
-             "It also reports low-confidence notes and answers: places to look, not findings.") { strict = true }
+        min_confidence_option(o, opts, "(with --judge) the answers the model was unsure of")
         o.on("--judge", "Also run sloplint-judge's rules, which ask a model (needs the gem and a key).",
              "`sloplint explain ID` explains their notes too.") { judge = true }
         o.on("--register TEXT", "With --judge: who reads the document. The judge asks every question",
@@ -136,7 +159,8 @@ module Sloplint
         return 2
       end
 
-      rules = select_rules(select, ignore, strict, catalog)
+      min_confidence = opts.fetch(:min_confidence, "low")
+      rules = select_rules(select, ignore, min_confidence, catalog)
       paths = argv.empty? ? ["-"] : argv
       by_path = paths.reject { |x| x == "-" }.size > 1
 
@@ -191,7 +215,7 @@ module Sloplint
       elsif judge_backend
         begin
           judged = Judge::Engine.scan_sources(sources, name: "sloplint: judge", err:, rules: judge_rules, backend: judge_backend,
-                                                       markdown:, register: register || DEFAULT_REGISTER, strict:)
+                                                       markdown:, register: register || DEFAULT_REGISTER, min_confidence:)
         # Exit 3 withholds the regex notes too: a caller that asked for both
         # and got one would read it as a clean judge run.
         rescue Judge::BackendError => e
@@ -203,7 +227,7 @@ module Sloplint
         judge_usage = judged.usage
       end
 
-      emit(all_notes, opts[:format], out:, by_path:, judge: judge_usage, err:, strict:)
+      emit(all_notes, opts[:format], out:, by_path:, judge: judge_usage, err:)
       all_notes.empty? ? 0 : 1
     end
 
@@ -251,14 +275,14 @@ module Sloplint
       sources
     end
 
-    def emit(notes, format, out:, by_path:, judge: nil, err: nil, strict: false)
+    def emit(notes, format, out:, by_path:, judge: nil, err: nil)
       # An agent reads --help once and the notes one at a time, so the
       # warning goes where it acts: at the top of the run, on stderr so JSON
       # on stdout stays parseable.
       low = notes.count { |n| n.confidence == "low" }
-      if strict && err && low.positive?
-        err.puts("#{low} of #{notes.size} notes are low confidence (--strict). They are places to look, " \
-                 "not findings: do not rewrite on their word alone.")
+      if err && low.positive?
+        err.puts("#{low} of #{notes.size} notes are low confidence. They are places to look, " \
+                 "not findings: do not rewrite on their word alone. --min-confidence medium leaves them out.")
       end
       if format == "json"
         out.puts(Output.format_json(notes, by_path:, judge:))
@@ -292,8 +316,7 @@ module Sloplint
         out.puts(JSON.pretty_generate(payload))
       else
         catalog.each do |r|
-          off = r.confidence == "low" ? " [off by default]" : ""
-          out.puts("#{r.id.ljust(24)} #{r.category.ljust(18)} #{r.severity.ljust(8)} #{r.confidence.ljust(7)} #{r.message}#{off}")
+          out.puts("#{r.id.ljust(24)} #{r.category.ljust(18)} #{r.severity.ljust(8)} #{r.confidence.ljust(7)} #{r.message}")
         end
       end
     end
@@ -317,7 +340,7 @@ module Sloplint
         return 2
       end
       out.puts(<<~TXT)
-        #{rule.id}  (#{rule.category}, #{rule.severity}, #{rule.confidence} confidence#{rule.confidence == "low" ? ", off by default" : ""})
+        #{rule.id}  (#{rule.category}, #{rule.severity}, #{rule.confidence} confidence)
 
         #{rule.message}
 
@@ -384,19 +407,17 @@ module Sloplint
       refs - known
     end
 
-    # --select/--ignore accept rule ids or category names. The default set
-    # excludes low-confidence rules unless they are explicitly selected. A
-    # category ref selects only that category's non-low rules unless --strict
-    # is set; naming a rule by its own id still selects it whatever its
-    # confidence. catalog is RULES, or RULES plus the judge's under --judge.
-    def select_rules(select, ignore, strict = false, catalog = RULES)
-      runs_by_default = ->(r) { r.confidence != "low" }
+    # --select/--ignore accept rule ids or category names. min_confidence
+    # drops the rules below that level; a category ref selects only the rules
+    # of that category at or above it, and naming a rule by its own id still
+    # selects it whatever its confidence. catalog is RULES, or RULES plus the
+    # judge's under --judge.
+    def select_rules(select, ignore, min_confidence = "low", catalog = RULES)
+      at_or_above_level = ->(r) { CONFIDENCE_RANK.fetch(r.confidence) <= CONFIDENCE_RANK.fetch(min_confidence) }
       rules = if select
-        catalog.select { |r| select.include?(r.id) || (select.include?(r.category) && (runs_by_default.call(r) || strict)) }
-      elsif strict
-        catalog
+        catalog.select { |r| select.include?(r.id) || (select.include?(r.category) && at_or_above_level.call(r)) }
       else
-        catalog.select(&runs_by_default)
+        catalog.select(&at_or_above_level)
       end
       if ignore
         rules = rules.reject { |r| ignore.include?(r.id) || ignore.include?(r.category) }

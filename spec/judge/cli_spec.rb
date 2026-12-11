@@ -212,25 +212,25 @@ RSpec.describe "the --judge flag and the sloplint-judge executable" do
     backend = FakeBackend.new
     allow(Sloplint::Judge::Backend).to receive(:load).and_return(backend)
     template = "> Hi [name], your account is ready.\n"
-    code, out, err = run(Sloplint::Judge::CLI, ["check", "--strict", "-"], stdin_text: template)
+    code, out, err = run(Sloplint::Judge::CLI, ["check", "-"], stdin_text: template)
     expect(code).to eq(2)
     expect(out).to eq("")
     expect(err).to include("nothing examined in stdin")
     expect(backend.calls).to be_empty
 
     document = "# Rollout plan\n\n## How the rollout works\n\n> Hi [name], your account is ready.\n"
-    run(Sloplint::Judge::CLI, ["check", "--strict", "-"], stdin_text: document)
+    run(Sloplint::Judge::CLI, ["check", "-"], stdin_text: document)
     expect(backend.calls.map { |state, _| state["heading"] }).to eq(["Rollout plan", "How the rollout works"])
     expect(backend.calls.reject { |state, _| state.key?("heading") }).to be_empty
   end
 
   # JSON always carried a note's confidence; the full format hid it, so a
-  # --strict run read as a list of findings when its low notes are only
-  # places to look.
-  it "prints each note's confidence in the full format, low ones under --strict" do
+  # run that reports low notes read as a list of findings when those are
+  # only places to look.
+  it "prints each note's confidence in the full format, low ones included" do
     unsure = FakeBackend.new { |state, _n, q| state["paragraph"].to_s.include?("In short") ? level(0, size: q["criteria"].size, confidence: 0.3) : level(q["criteria"].size - 1) }
     allow(Sloplint::Judge::Backend).to receive(:load).and_return(unsure)
-    code, out, = run(Sloplint::Judge::CLI, ["check", "--strict", "-"], stdin_text: text)
+    code, out, = run(Sloplint::Judge::CLI, ["check", "-"], stdin_text: text)
     expect(code).to eq(1)
     heads = out.lines.grep(/\A-:\d+:\d+: /)
     expect(heads).not_to be_empty
@@ -265,27 +265,83 @@ RSpec.describe "the --judge flag and the sloplint-judge executable" do
     expect(out).to include("sloplint-judge status").and include("ask the person").and include('"judge"')
   end
 
-  # --strict multiplies the paid requests. The help says so on both paths,
-  # because the person choosing the flag is the one paying. Both `check`
-  # parsers answer -h themselves, on the out they were given and with a
-  # return code; OptionParser's own -h prints on the real stdout and ends the
-  # process, which here would end the spec run.
-  it "says what --strict turns on and what it costs, in both check parsers" do
-    # The whole entry, however many lines it is wrapped over: the flag line
-    # and every line after it that does not start another flag.
-    entry = lambda do |help|
-      lines = help.lines.drop_while { |l| !l.include?("--strict") }
-      lines.take_while.with_index { |l, i| i.zero? || !l.match?(/\A\s*-/) }.join(" ").gsub(/\s+/, " ")
-    end
-    code, out, = run(Sloplint::Judge::CLI, ["check", "--help"])
-    expect(code).to eq(0)
-    # The rules that are off by default are part of what the flag turns on,
-    # and the cost is what the person pays for it.
-    expect(entry.call(out)).to include("off by default").and include("more questions in each request").and include("ask once instead of twice").and include("low-confidence").and include("not findings")
-    code, out, = run(Sloplint::CLI, ["check", "--help"])
-    expect(code).to eq(0)
-    expect(entry.call(out)).to include("off by default").and include("with --judge").and include("more questions in each request").and include("one ask instead of two").and include("low-confidence").and include("not findings")
+# Both `check` parsers answer -h themselves, on the out they were given and
+# with a return code; OptionParser's own -h prints on the real stdout and
+# ends the process, which here would end the spec run.
+it "lists --min-confidence and its default in both check parsers" do
+  # The whole entry, however many lines it is wrapped over: the flag line
+  # and every line after it that does not start another flag.
+  entry = lambda do |help|
+    lines = help.lines.drop_while { |l| !l.include?("--min-confidence") }
+    lines.take_while.with_index { |l, i| i.zero? || !l.match?(/\A\s*-/) }.join(" ").gsub(/\s+/, " ")
   end
+  [Sloplint::Judge::CLI, Sloplint::CLI].each do |mod|
+    code, out, = run(mod, ["check", "--help"])
+    expect(code).to eq(0)
+    expect(out).not_to include("--strict")
+    expect(entry.call(out)).to include("--min-confidence low|medium|high", "Default: low", "not findings")
+  end
+end
+
+describe "--min-confidence" do
+  let(:high_ids) { Sloplint::Judge::RULES.select { |r| r.confidence == "high" }.map(&:id) }
+  let(:document) { "That's the whole point.\n\nFirst fact here. Second fact here. In short, facts matter.\n" }
+
+  # Every question flags, at the given answer confidence.
+  def flag_all(confidence)
+    FakeBackend.new { |_s, _n, q| level(0, size: q["criteria"].size, confidence:) }
+  end
+
+  it "at high asks only high rules and reports only high notes" do
+    [Sloplint::Judge::CLI, Sloplint::CLI].each do |mod|
+      backend = flag_all(0.8)
+      allow(Sloplint::Judge::Backend).to receive(:load).and_return(backend)
+      argv = mod == Sloplint::CLI ? ["check", "--judge"] : ["check"]
+      code, out, = run(mod, argv + ["--min-confidence", "high", "-o", "json", "-"], stdin_text: document)
+      expect(code).to eq(1)
+      notes = JSON.parse(out)["notes"]
+      expect(notes.map { |n| n["rule"] }).to include("wrap-up")
+      expect(notes.map { |n| n["confidence"] }.uniq).to eq(["high"])
+      expect(backend.calls.flat_map { |_state, questions| questions.keys }.uniq - high_ids).to eq([])
+    end
+  end
+
+  it "at high drops an answer in the medium band from a high rule" do
+    allow(Sloplint::Judge::Backend).to receive(:load).and_return(flag_all(0.6))
+    code, out, = run(Sloplint::Judge::CLI, ["check", "--min-confidence", "high", "-o", "json", "-"], stdin_text: document)
+    expect(code).to eq(0)
+    expect(JSON.parse(out)["notes"]).to eq([])
+  end
+
+  it "at medium leaves out the low rules and the low answers, which the default keeps" do
+    low_ids = Sloplint::Judge::RULES.select { |r| r.confidence == "low" }.map(&:id)
+    [[0.3, "medium", []], [0.6, "medium", ["medium"]], [0.3, "low", ["low"]]].each do |confidence, floor, expected|
+      backend = flag_all(confidence)
+      allow(Sloplint::Judge::Backend).to receive(:load).and_return(backend)
+      _, out, = run(Sloplint::Judge::CLI, ["check", "--min-confidence", floor, "-o", "json", "-"], stdin_text: document)
+      expect(JSON.parse(out)["notes"].map { |n| n["confidence"] }.uniq).to eq(expected)
+      asked = backend.calls.flat_map { |_state, questions| questions.keys }.uniq
+      expect((asked & low_ids).empty?).to eq(floor == "medium")
+    end
+  end
+
+  it "refuses a value other than low, medium or high, and names the three" do
+    code, out, err = run(Sloplint::Judge::CLI, ["check", "--min-confidence", "banana", "-"], stdin_text: document)
+    expect([code, out]).to eq([2, ""])
+    expect(err).to include("banana", "low, medium or high")
+  end
+
+  it "says --strict was removed and what replaces it" do
+    [["check", "--strict", "-"], ["--strict", "-"]].each do |argv|
+      code, out, err = run(Sloplint::Judge::CLI, argv, stdin_text: document)
+      expect([code, out]).to eq([2, ""])
+      expect(err).to include("--strict was removed", "--min-confidence low", "default")
+    end
+    code, _, err = run(Sloplint::CLI, ["check", "--judge", "--strict", "-"], stdin_text: document)
+    expect(code).to eq(2)
+    expect(err).to include("--strict was removed")
+  end
+end
 
   it "status answers from the key's presence, never its value, and exits 2 when there is none" do
     allow(Sloplint::Judge::Secret).to receive(:present?).with("TYPESAFE_API_KEY").and_return("keychain")

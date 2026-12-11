@@ -11,6 +11,10 @@ module Sloplint
   # it on a machine without the judge gem.
   DEFAULT_REGISTER = "the reader this document is written for"
 
+  # Confidence levels, surest first. --min-confidence LEVEL runs the rules
+  # whose rank is at most LEVEL's; the judge also drops answers below it.
+  CONFIDENCE_RANK = { "high" => 0, "medium" => 1, "low" => 2 }.freeze
+
   # One match = one Note. See docs/SPEC.md "Note".
   Note = Data.define(
     :path, :line, :column, :severity, :confidence, :rule, :category,

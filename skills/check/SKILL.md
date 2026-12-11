@@ -50,7 +50,7 @@ Without the judge:
 ruby "${CLAUDE_PLUGIN_ROOT}/exe/sloplint" check -o json PATH
 ```
 
-Do not add `--strict` unless the person asks for it. It runs the rules that fire on careful human prose too, and it reports the notes the model was unsure of.
+The low-confidence notes come by default: they are questions to put to the person, not findings. If the person wants a shorter list, add `--min-confidence medium`.
 
 When the judge did run, end the report with one line that says so: the text was sent to api.typesafe.ai, which backend answered, how many requests, how many tokens, and the cost, all from the `judge` object. If `requests` is 0, the judge examined nothing: the document was all Markdown furniture, or its paragraphs were too short for the rules that ran. Say that only the regex rules examined the text; do not say the judge found nothing.
 

@@ -12,15 +12,13 @@ module Sloplint
     # how the confidence on each note is derived.
     module Engine
       DEFAULT_REGISTER = Sloplint::DEFAULT_REGISTER
-      RANK = { "high" => 0, "medium" => 1, "low" => 2 }.freeze
+      RANK = Sloplint::CONFIDENCE_RANK
       MIN_SENTENCES = 3
       # The most characters of earlier text a sentence request carries. See
       # `earlier_texts` and docs/JUDGE.md "Earlier text".
       EARLIER_CHARS = Split::EARLIER_CHARS
 
-      # left_out: notes a default run dropped because the second ask did not
-      # repeat them.
-      Result = Data.define(:notes, :usage, :left_out)
+      Result = Data.define(:notes, :usage)
 
       module_function
 
@@ -30,25 +28,14 @@ module Sloplint
       # "judge". Returns a Result.
       def scan_sources(sources, name:, err:, backend: Backend.load, **kwargs)
         usage = Hash.new(0)
-        left_out = 0
         notes = sources.flat_map do |label, text|
           result = scan(text, backend:, path: label, **kwargs)
           result.usage.each { |k, v| usage[k] += v }
-          left_out += result.left_out
           result.notes
         end
         usage = with_cost({ "backend" => backend.name, "requests" => usage.delete("requests") || 0 }.merge(usage), backend)
         err.puts("#{name} #{usage_line(usage)}")
-        if left_out.positive?
-          if left_out == 1
-            err.puts("1 note did not repeat on a second ask and was left out; --strict shows it.")
-          else
-            err.puts("#{left_out} notes did not repeat on a second ask and were left out; --strict shows them.")
-          end
-        end
-        # In the JSON output beside the usage, not in the usage line.
-        usage["notes_left_out"] = left_out
-        Result.new(notes:, usage:, left_out:)
+        Result.new(notes:, usage:)
       end
 
       # The usage of a run with nothing to ask: no question, so no request,
@@ -89,11 +76,11 @@ module Sloplint
       # HTML or code-span line). Headings, quotes, and list items and table
       # cells that are labels drop either way; a list item, table cell or
       # callout that holds a sentence gets the sentence rules, and every heading
-      # gets the heading rules, shown with the section under it. strict: keep low notes and ask
-      # once; without strict, a note is kept only when a second ask repeats
-      # it (see `keep_repeated`).
+      # gets the heading rules, shown with the section under it. min_confidence:
+      # drop the answers whose own confidence is below this level (see `noted?`).
+      # Each request is asked once.
       def scan(text, rules: RULES, backend: Backend.load, markdown: true, path: "-",
-               register: DEFAULT_REGISTER, strict: false,
+               register: DEFAULT_REGISTER, min_confidence: "low",
                concurrency: ENV.fetch("SLOPLINT_JUDGE_CONCURRENCY", "8").to_i)
         by_unit = rules.group_by(&:unit)
         para_rules = by_unit.fetch(:paragraph, [])
@@ -103,10 +90,9 @@ module Sloplint
         line_starts = Sloplint::Engine.line_starts_for(text)
         usage = Hash.new(0)
         notes = []
-        left_out = 0
 
         unless para_rules.empty?
-          # The gate holds under --strict as well. A paragraph rule asks about
+          # The gate holds at every --min-confidence. A paragraph rule asks about
           # how a paragraph ends or how it opens, and a paragraph of one or
           # two sentences has no answer to give; the sentence rules already
           # cover those sentences, and each question here is paid for.
@@ -118,19 +104,17 @@ module Sloplint
           questions = questions_for(para_rules, register)
           states = eligible.map { |p| { "register" => register, "paragraph" => p.asked, "sentence_count" => p.sentences.size } }
           answered = in_parallel(states, concurrency) { |state| backend.ask(state, questions) }
-          found = []
-          eligible.zip(states, answered).each do |p, state, answers|
+          eligible.zip(answered).each do |p, answers|
             add_usage(usage, answers)
             para_rules.each do |rule|
-              note = note_for(rule, answer_for(answers, rule), unit_for(rule, p), text, path, line_starts, strict)
-              found << [state, rule, note] if note
+              note = note_for(rule, answer_for(answers, rule), unit_for(rule, p), text, path, line_starts, min_confidence)
+              notes << note if note
             end
           end
-          left_out += keep_repeated(found, notes, questions, backend, usage, concurrency, strict)
         end
 
-        # Sentence rules run on every sentence of every paragraph, in a
-        # default run and under --strict alike. A paragraph answer does not
+        # Sentence rules run on every sentence of every paragraph,
+        # at every --min-confidence. A paragraph answer does not
         # decide which sentences are asked: a tell in the middle of a long
         # paragraph that is otherwise fine is asked about like any other.
         unless sent_rules.empty?
@@ -143,37 +127,33 @@ module Sloplint
               "target_index" => i, "target" => p.sentences[i].asked }
           end
           answered = in_parallel(states, concurrency) { |state| backend.ask(state, questions) }
-          found = []
-          jobs.zip(states, answered).each do |(p, i), state, answers|
+          jobs.zip(answered).each do |(p, i), answers|
             add_usage(usage, answers)
             sent_rules.each do |rule|
-              note = note_for(rule, answer_for(answers, rule), p.sentences[i], text, path, line_starts, strict)
-              found << [state, rule, note] if note
+              note = note_for(rule, answer_for(answers, rule), p.sentences[i], text, path, line_starts, min_confidence)
+              notes << note if note
             end
           end
-          left_out += keep_repeated(found, notes, questions, backend, usage, concurrency, strict)
         end
 
         # Heading rules read each heading with the section under it, in one
-        # request per heading. Every heading is asked, and --strict only
-        # decides whether a low-confidence answer is kept.
+        # request per heading. Every heading is asked, and --min-confidence
+        # only decides which answers are kept.
         unless heading_rules.empty?
           headings = Split.headings(text, markdown:)
           questions = questions_for(heading_rules, register)
           states = headings.map { |h| { "register" => register, "heading" => h.asked, "level" => h.level, "section" => h.section } }
           answered = in_parallel(states, concurrency) { |state| backend.ask(state, questions) }
-          found = []
-          headings.zip(states, answered).each do |h, state, answers|
+          headings.zip(answered).each do |h, answers|
             add_usage(usage, answers)
             heading_rules.each do |rule|
-              note = note_for(rule, answer_for(answers, rule), h, text, path, line_starts, strict)
-              found << [state, rule, note] if note
+              note = note_for(rule, answer_for(answers, rule), h, text, path, line_starts, min_confidence)
+              notes << note if note
             end
           end
-          left_out += keep_repeated(found, notes, questions, backend, usage, concurrency, strict)
         end
 
-        Result.new(notes: notes.sort_by { |n| [n.line, n.column] }, usage: usage, left_out: left_out)
+        Result.new(notes: notes.sort_by { |n| [n.line, n.column] }, usage: usage)
       end
 
       # For each paragraph, the text above it under the same heading, as the
@@ -223,39 +203,6 @@ module Sloplint
         end
       end
 
-      # found holds [state, rule, note] for each note the first answers made.
-      # Under --strict every note goes into notes. On a default run each
-      # request that made a note is sent a second time, with only the
-      # questions of the rules that made one, and a note goes into notes only
-      # when the second answer makes it too: the backend has no seed or
-      # temperature to pin, so one request can flag on one ask and not on the
-      # next. The second asks count in usage. Returns the number of notes
-      # left out.
-      def keep_repeated(found, notes, questions, backend, usage, concurrency, strict)
-        if strict
-          notes.concat(found.map { |_state, _rule, note| note })
-          return 0
-        end
-
-        by_request = found.group_by { |state, _rule, _note| state }.to_a
-        answered = in_parallel(by_request, concurrency) do |state, finds|
-          rule_ids = finds.map { |_state, rule, _note| rule.id }
-          backend.ask(state, questions.slice(*rule_ids))
-        end
-        left_out = 0
-        by_request.zip(answered).each do |(_state, finds), answers|
-          add_usage(usage, answers)
-          finds.each do |_state, rule, note|
-            if noted?(rule, answer_for(answers, rule), false)
-              notes << note
-            else
-              left_out += 1
-            end
-          end
-        end
-        left_out
-      end
-
       def questions_for(rules, register)
         rules.to_h { |r| [r.id, format_question(r.question, register)] }
       end
@@ -289,14 +236,16 @@ module Sloplint
         end
       end
 
-      # Whether an answer becomes a note. The rule's confidence is a ceiling
-      # on what gets reported, not a reason to drop the note: a low-ceiling
-      # rule only runs when the user named it. What a default run drops is a
-      # low-confidence answer.
-      def noted?(rule, answer, strict) = flagged?(rule, answer) && (strict || band(answer.confidence) != "low")
+      # Whether an answer becomes a note: it flags, and its own confidence
+      # band is at min_confidence or above. The rule's confidence is a ceiling
+      # on the note's, not a reason to drop it: rules below the level are
+      # left out before the run, unless the user named one by id.
+      def noted?(rule, answer, min_confidence)
+        flagged?(rule, answer) && RANK.fetch(band(answer.confidence)) <= RANK.fetch(min_confidence)
+      end
 
-      def note_for(rule, answer, unit, text, path, line_starts, strict)
-        return nil unless noted?(rule, answer, strict)
+      def note_for(rule, answer, unit, text, path, line_starts, min_confidence)
+        return nil unless noted?(rule, answer, min_confidence)
 
         conf = [rule.confidence, band(answer.confidence)].max_by { |c| RANK[c] }
 
