@@ -330,12 +330,39 @@ module Sloplint
       0
     end
 
-    # One fixture per line, aligned under the label. Fixtures may contain
-    # newlines (a chain that survives a hard wrap, one that dies at a paragraph
-    # break), so escape them rather than letting a fixture break the block --
-    # `explain` is parsed by agents, and a stray newline reads as end-of-list.
+    # A fixture longer than this many words is cut to its first and last
+    # FIXTURE_KEEP_WORDS, with the cut counted; only the filler fixtures built
+    # to test a rule's window are that long.
+    FIXTURE_MAX_WORDS = 100
+    FIXTURE_KEEP_WORDS = 6
+    # How many fixtures of each list `explain` shows, in catalog order.
+    FIXTURES_SHOWN = 5
+
+    # The first FIXTURES_SHOWN fixtures, one per line, aligned under the label,
+    # then "(and N more)" when some were left out. A fixture's own line breaks
+    # print as line breaks indented two columns past the others, so a wrapped
+    # fixture is told apart from the next one; a blank line inside a fixture
+    # keeps its indent, because `explain` is parsed by agents and an empty
+    # line reads as end-of-list.
     def fixture_list(examples)
-      examples.map { |e| e.gsub("\r", '\r').gsub("\n", '\n') }.join("\n          ")
+      shown = examples.first(FIXTURES_SHOWN).map do |example|
+        shorten_fixture(example)
+          .gsub("\r\n", "\n").gsub("\r", '\r').rstrip
+          .gsub("\n", "\n#{" " * 12}")
+      end
+      left_out = examples.size - shown.size
+      shown << "(and #{left_out} more)" if left_out.positive?
+      shown.join("\n#{" " * 10}")
+    end
+
+    # Cuts the middle out of a fixture longer than FIXTURE_MAX_WORDS, so a
+    # fixture built from hundreds of filler words prints as one line.
+    def shorten_fixture(example)
+      words = example.scan(/\S+\s*/)
+      return example if words.size <= FIXTURE_MAX_WORDS
+
+      cut = words.size - (2 * FIXTURE_KEEP_WORDS)
+      "#{words.first(FIXTURE_KEEP_WORDS).join}… #{cut} words … #{words.last(FIXTURE_KEEP_WORDS).join}"
     end
 
     # True when the judge is installed and owns this id. A missing judge is
