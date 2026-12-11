@@ -820,7 +820,9 @@ module Sloplint
           "## How the cache is invalidated\n\nThe cache drops an entry when its source file changes. A full flush happens on every deploy.",
           "## Faster deploys with the build cache\n\nThe pipeline caches the build image between runs. A deploy that took nine minutes now takes three.",
           # A named subject's finding, with its count.
-          "## Profiling showed 70% of build time in one linker step\n\nWe profiled ten CI builds in May. The final link of the server binary took 7 of every 10 minutes."
+          "## Profiling showed 70% of build time in one linker step\n\nWe profiled ten CI builds in May. The final link of the server binary took 7 of every 10 minutes.",
+          # A reader's question that the section answers at once.
+          "## Does the importer accept gzip files?\n\nYes. The importer reads `.csv.gz` files directly and unpacks them while it streams the rows."
         ],
         rationale: "A heading written to hook or sell the reader reads as a subject line from someone who wants the click: it promises a benefit or a secret and leaves the section unnamed. A plain benefit stated as a fact is a statement the section can back."
       )
