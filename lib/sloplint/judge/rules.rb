@@ -420,11 +420,11 @@ module Sloplint
         id: "corrective-contrast", category: "sentence", unit: :sentence, severity: "info", confidence: "low",
         question: {
           "type" => "score",
-          "instructions" => "Does `target` set one thing aside to assert another, and if so, is the half it sets aside something a reader of %{register} would plausibly have assumed or misread?",
+          "instructions" => "Does `target` deny or set aside one thing to assert another, and if so, is the denied half a correction %{register} needs, or a straw position set up so the other half sounds like a correction?",
           "criteria" => [
-            { "what" => "The sentence denies, sets aside or plays down something no reader of this text would have assumed, so the denied half only sets up the other: not A but B, isn't A, it's B, not only A but also B, or a point granted and then taken back. Drop the denied half and the reader loses nothing.",
+            { "what" => "A straw contrast. The denied half is a position the reader was never shown to hold, often a broad framing (about A, just A, only A), and it is there so the other half sounds like a correction: not A but B, isn't A, it's B, not just A, it is B, not only A but also B, or a point granted and then taken back. Drop the denied half and the reader loses nothing.",
               "examples" => ["The new dashboard isn't about charts, it's about clarity.", "The rewrite will not only shorten the build but also lift the mood of the whole team.", "This migration is not about the database, it is about how we work."] },
-            { "what" => "The denied half answers an assumption, a misreading or a mistake a reader could plausibly make; or the sentence names specific things (types, fields, settings, hosts, values, commands) and says which one applies; or it states a limit or an exception the reader needs; or it sets nothing aside.",
+            { "what" => "A real correction, or no contrast. The denied half heads off a specific mistake the reader could make with the thing described (a wrong value, field, command or cause); or the sentence names specific things (types, fields, settings, hosts, values, commands) and says which one applies; or it states a limit or an exception the reader needs; or it sets nothing aside.",
               "examples" => ["Pass the path to the config file, not the directory that holds it.", "The cache is keyed on the user ID rather than the session ID, so a new login keeps the old entries.", "The flag stops writes but still serves reads.", "The alert posted to a channel nobody read."] }
           ]
         },
