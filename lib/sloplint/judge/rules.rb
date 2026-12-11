@@ -417,25 +417,54 @@ module Sloplint
         rationale: "A sentence that says a thing is crucial, vital or central and gives nothing to weigh asks the reader to take the stakes on trust. The sentence after it counts: a design document often states the stakes in one sentence and the reason in the next, and the model sees the paragraph. Human prose in these registers states the consequence and lets it carry the weight. ends-on-verdict flags a sentence that ends on a judgment of the fact it just stated; this is the importance claim, wherever it sits and whether or not a fact follows. Two levels."
       ),
       Rule.new(
-        id: "matched-shape", category: "sentence", unit: :sentence, severity: "info", confidence: "low",
+        id: "corrective-contrast", category: "sentence", unit: :sentence, severity: "info", confidence: "low",
         question: {
           "type" => "score",
-          "instructions" => "Is the shape of `target` chosen by its content or by a template? Look for matched pairs and triples.",
+          "instructions" => "Does `target` deny or set aside one thing to assert another, and if so, is the denied half a correction %{register} needs, or a straw position set up so the other half sounds like a correction?",
           "criteria" => [
-            { "what" => "Built as a matched pair or triple whose parts are interchangeable or exist to complete the pattern: not A but B, no X no Y no Z, X and Y and Z where the items are near-synonyms or one is padding.",
-              "examples" => ["It's not about speed, it's about trust.", "No hype, no jargon, no fluff.", "It was simple, elegant, and clean."] },
-            { "what" => "Has a pair or list, but each item is a distinct thing the content needed and the order or count could not change without losing information.",
-              "examples" => ["The migration dropped the column in production but not in staging.", "Frame Relay, AAL5 ATM and Ethernet over L2TPv3 all share this property."] },
-            { "what" => "Has no matched structure. It states one thing in whatever shape the thing required.",
-              "examples" => ["The alert posted to a Slack channel nobody read.", "Rough consensus lets a chair proceed over a small objection."] }
+            { "what" => "A straw contrast. The denied half is a position the reader was never shown to hold, often a broad framing (about A, just A, only A), and it is there so the other half sounds like a correction: not A but B, isn't A, it's B, not just A, it is B, not only A but also B, or a point granted and then taken back. Drop the denied half and the reader loses nothing.",
+              "examples" => ["The new dashboard isn't about charts, it's about clarity.", "The rewrite will not only shorten the build but also lift the mood of the whole team.", "This migration is not about the database, it is about how we work."] },
+            { "what" => "A real correction, or no contrast. The denied half heads off a specific mistake the reader could make with the thing described (a wrong value, field, command or cause); or the sentence names specific things (types, fields, settings, hosts, values, commands) and says which one applies; or it states a limit or an exception the reader needs; or it sets nothing aside.",
+              "examples" => ["Pass the path to the config file, not the directory that holds it.", "The cache is keyed on the user ID rather than the session ID, so a new login keeps the old entries.", "The flag stops writes but still serves reads.", "The alert posted to a channel nobody read."] }
           ]
         },
         flag: { level: 0 },
-        message: "Matched pair or triple shaped the content.",
-        suggestion: "Keep the items the content needs and drop the one that completes the pattern.",
-        examples_bad: ["The new pipeline is faster, simpler, and cleaner.", "It's not about the tooling, it's about the culture."],
-        examples_ok: ["The nightly build now takes four minutes; it took eleven before we cached the dependencies.", "The migration dropped the column in production but not in staging."],
-        rationale: "A pair or triple whose items are interchangeable was built to a rhythm, not to the content. Off by default: it separates strongly against current Claude models and barely against 2023 models, which is a tell of one model family, and much of what it flags in documentation is a parallel the writer built on purpose."
+        message: "Denies something no reader assumed, to set up the claim.",
+        suggestion: "State the claim on its own and drop the half that only sets it up.",
+        examples_bad: [
+          "Our onboarding is not just a checklist, it is a welcome to every engineer who joins.",
+          "The new pipeline is not about speed, it is about confidence."
+        ],
+        examples_ok: [
+          "Use the `replica_host` setting, not `primary_host`, for read-only reports.",
+          "Set the timeout in milliseconds, not seconds; the parser reads 30 as thirty milliseconds."
+        ],
+        rationale: "A contrast that denies what no reader believed spends half the sentence on a straw position, and the claim it sets up reads as a correction it is not. positive-form flags any claim made by denial, including a correction the reader needs; this asks only whether the denied half denies anything a reader held, so a choice between named settings or a warning against a likely mistake passes. 'Not only A but also B' and a point granted and then taken back are the same move."
+      ),
+      Rule.new(
+        id: "padded-series", category: "sentence", unit: :sentence, severity: "info", confidence: "low",
+        question: {
+          "type" => "score",
+          "instructions" => "Does `target` hold a pair, triple or longer series, and if so, does each item add something the others do not, for %{register}?",
+          "criteria" => [
+            { "what" => "The items of a pair, triple or series are near-synonyms, or abstract words of praise or value, that say one thing two or three times to fill out a rhythm. Keep any one item and the reader loses nothing.",
+              "examples" => ["The new design is simpler, cleaner and more elegant.", "The team brings energy, passion and drive to every sprint.", "The API is fast, efficient and performant."] },
+            { "what" => "Each item is a distinct thing the content needs: named components, steps, cases, values or facts that could not be merged without losing information. Or the sentence has no pair or series.",
+              "examples" => ["The job reads from Kafka, writes to Postgres and logs to stdout.", "Retries happen at 1, 5 and 30 seconds.", "The alert posted to a channel nobody read."] }
+          ]
+        },
+        flag: { level: 0 },
+        message: "Series of near-synonyms fills out a rhythm.",
+        suggestion: "Keep the one word that says it, or name the distinct things the series stands for.",
+        examples_bad: [
+          "The new release is faster, smoother and more seamless than ever.",
+          "Our runbook keeps the process clear, simple and straightforward."
+        ],
+        examples_ok: [
+          "The installer supports macOS, Linux and Windows.",
+          "A request passes through the load balancer, the auth proxy and the app server, in that order."
+        ],
+        rationale: "Two or three words that mean one thing, set in a row, give a sentence rhythm and no content, and the reader has to check each item for a difference that is not there. A list of distinct things the content needs passes however rhythmic it is. The regex catalog's rule-of-three sees a fixed frame; this is the reading of whether the items differ."
       ),
       Rule.new(
         id: "mirrored-opposites", category: "sentence", unit: :sentence, severity: "info", confidence: "low",
@@ -461,7 +490,7 @@ module Sloplint
           "Reads return in two milliseconds; writes can block for a full second.",
           "Nobody wrote the naming convention down."
         ],
-        rationale: "Setting everywhere against nowhere, or always against never, makes two unrelated facts sound like one finding. The reader learns nothing from the mirror: 'identical everywhere it runs and documented nowhere' says what 'identical, but not documented' says. Opposites that compare one thing in two cases, a job that runs in staging and not in production, carry the contrast in the facts and are fine. matched-shape flags any pair built to a rhythm; this is the narrower case where the pair is a pair of opposites."
+        rationale: "Setting everywhere against nowhere, or always against never, makes two unrelated facts sound like one finding. The reader learns nothing from the mirror: 'identical everywhere it runs and documented nowhere' says what 'identical, but not documented' says. Opposites that compare one thing in two cases, a job that runs in staging and not in production, carry the contrast in the facts and are fine. corrective-contrast flags a contrast whose denied half denies nothing a reader held; this is the case where two claims are set against each other by opposite words."
       ),
       Rule.new(
         id: "positive-form", category: "sentence", unit: :sentence, severity: "info", confidence: "medium",
@@ -584,7 +613,7 @@ module Sloplint
           "We run Postgres for orders and Redis for sessions. Both sit behind the same VPC and both are backed up nightly.",
           "Contractors get read access. Employees get write access."
         ],
-        rationale: "Two ways of saying one fact as if it were two. The first echoes a verb: 'the release goes out and the on-call week goes out with it' is 'the on-call engineer ships with the release' set to a rhythm. The second sums up a pair as 'both' or 'those two things' and hands the sum a verdict, 'is the whole job', which names neither thing and tells the reader nothing the two sentences before it did not. A pair whose halves carry different facts, a plain 'both', and a pairing of groups with roles the paragraph defined are the facts themselves and pass. matched-shape flags pairs built to a rhythm in general; name-the-thing flags a pair pointed at by position or figure; this is the pair restated instead of named."
+        rationale: "Two ways of saying one fact as if it were two. The first echoes a verb: 'the release goes out and the on-call week goes out with it' is 'the on-call engineer ships with the release' set to a rhythm. The second sums up a pair as 'both' or 'those two things' and hands the sum a verdict, 'is the whole job', which names neither thing and tells the reader nothing the two sentences before it did not. A pair whose halves carry different facts, a plain 'both', and a pairing of groups with roles the paragraph defined are the facts themselves and pass. padded-series flags a series of near-synonyms; name-the-thing flags a pair pointed at by position or figure; this is the pair restated instead of named."
       ),
       Rule.new(
         id: "device-before-claim", category: "sentence", unit: :sentence, severity: "info", confidence: "medium",
