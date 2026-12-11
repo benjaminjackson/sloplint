@@ -279,12 +279,12 @@ RSpec.describe "the --judge flag and the sloplint-judge executable" do
     end
     code, out, = run(Sloplint::Judge::CLI, ["check", "--help"])
     expect(code).to eq(0)
-    # Three things, not two: the rules that are off by default are part of
-    # what the flag turns on, and the cost is what the person pays for it.
-    expect(entry.call(out)).to include("off by default").and include("every sentence").and include("more requests than").and include("low-confidence").and include("not findings")
+    # The rules that are off by default are part of what the flag turns on,
+    # and the cost is what the person pays for it.
+    expect(entry.call(out)).to include("off by default").and include("more questions in each request").and include("ask once instead of twice").and include("low-confidence").and include("not findings")
     code, out, = run(Sloplint::CLI, ["check", "--help"])
     expect(code).to eq(0)
-    expect(entry.call(out)).to include("off by default").and include("with --judge").and include("takes more requests").and include("low-confidence").and include("not findings")
+    expect(entry.call(out)).to include("off by default").and include("with --judge").and include("more questions in each request").and include("one ask instead of two").and include("low-confidence").and include("not findings")
   end
 
   it "status answers from the key's presence, never its value, and exits 2 when there is none" do
