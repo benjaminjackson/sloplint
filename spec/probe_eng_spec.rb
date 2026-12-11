@@ -43,6 +43,40 @@ RSpec.describe ProbeEng do
     expect(err.string).to be_empty
     expect(out.string).to match(/^register\s+words\s+hits\s+per 1k$/)
     expect(out.string).to match(/^incidents\s+70\s+\d+\s+[\d.]+$/)
+    %w[readmes design reference incidents guidance reports posts].each do |register|
+      expect(out.string).to match(/^#{register}\s+70\s+\d+\s+[\d.]+$/)
+    end
+  end
+
+  it "keeps Markdown headings, including ones with numbers, colons and dates, when it cleans" do
+    text = "## Phase 1: Discovery (Jan - Mar 2024)\n\nThe team interviews users and writes up what it learns.\n"
+    expect(described_class.clean(text, :md)).to start_with("## Phase 1: Discovery (Jan - Mar 2024)\n")
+  end
+
+  it "drops Liquid tags and outputs from Jekyll pages and keeps their headings" do
+    page = "---\ntitle: Example\n---\n# Heading\n\n{% include note.html %}\n" \
+           "Read the [guide]({{ site.baseurl }}/guide/) before you start the work.\n"
+    cleaned = described_class.clean(page, :jekyll)
+    expect(cleaned).to eq("# Heading\n\nRead the guide before you start the work.\n")
+  end
+
+  describe ".crs_version" do
+    html = ->(source = nil) { [{ "format" => "PDF" }, { "format" => "HTML", "filename" => "files/x.html", "source" => source }.compact] }
+
+    it "takes the newest version on or before the cutoff whose HTML was not made from the PDF" do
+      report = { "versions" => [
+        { "date" => "2023-02-01", "formats" => html.call },
+        { "date" => "2022-06-01", "formats" => html.call("pymupdf") },
+        { "date" => "2021-03-01", "formats" => html.call },
+        { "date" => "2019-01-01", "formats" => html.call },
+      ] }
+      expect(described_class.crs_version(report)).to eq(["2021-03-01", "files/x.html"])
+    end
+
+    it "returns nil when every version is after the cutoff" do
+      report = { "versions" => [{ "date" => "2023-01-01", "formats" => html.call }] }
+      expect(described_class.crs_version(report)).to be_nil
+    end
   end
 
   it "refuses an unknown rule id" do
