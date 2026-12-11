@@ -471,20 +471,22 @@ module Sloplint
         rationale: "Two or three words that mean one thing, set in a row, give a sentence rhythm and no content, and the reader has to check each item for a difference that is not there. A list of distinct things the content needs passes however rhythmic it is, and so does one thing given under its other names. The regex catalog's rule-of-three sees a fixed frame; this is the reading of whether the items differ."
       ),
       Rule.new(
-        id: "mirrored-opposites", category: "sentence", unit: :sentence, severity: "info", confidence: "low",
+        id: "mirrored-opposites", category: "sentence", unit: :sentence, severity: "info", confidence: "medium",
         question: {
           "type" => "score",
-          "instructions" => "Does `target` set opposite words against each other (everywhere and nowhere, always and never, every and none, loud and silent), and if so, are the opposites comparing one thing or stitching two claims together, for %{register}?",
+          "instructions" => "Which describes `target`, for %{register}? A mirrored pair is an all-word in one half of the sentence and its negation in the other (every and none, always and never, everywhere and nowhere).",
           "criteria" => [
-            { "what" => "Two different claims are joined by opposite words so that they read as a contrast. The opposition is between the words, not between the facts: the second claim said plainly (not, isn't, nobody, not anywhere) would tell the reader exactly as much.",
-              "examples" => ["The retry logic is identical everywhere it runs and documented nowhere.", "The dashboard is always open and never checked.", "Every team cites the style guide and none of them has read it."] },
-            { "what" => "The opposites compare the same thing across cases the reader needs to tell apart (the same action in two places, the same cost at two stages, before and after), or the sentence has no opposites set against each other.",
-              "examples" => ["The job runs every night in staging and never in production.", "The cache is cheap to build and expensive to run.", "Nobody has documented the retry logic.", "The alert posted to a channel nobody read."] }
+            { "what" => "Two different claims are joined by a pair of opposite words, an all-word in one half and its negation in the other (every and none, always and never, everywhere and nowhere, everyone and no one, everything and nothing). The two halves say different things about the subject, so the mirror is in the words, not in the facts: the second half said plainly (not, nobody, isn't) would tell the reader as much.",
+              "examples" => ["The retry policy is cited in every review and enforced in none.", "The backup job is always scheduled and never restored from.", "Every team has a dashboard and nobody has an alert."] },
+            { "what" => "The pair compares one thing across cases the reader needs to tell apart: the same action in two places, at two times, for two groups, or before and after a change. The opposite words carry a real difference in the facts.",
+              "examples" => ["The job runs every night in staging and never in production.", "The old parser always trimmed whitespace and the new one never does.", "The banner shows for every admin and for no other user."] },
+            { "what" => "The sentence has no all-word set against its negation: it has one quantifier or none, or it contrasts two things without opposite words.",
+              "examples" => ["Nobody has documented the retry logic.", "The service restarts every night.", "Reads are fast, but writes can block."] }
           ]
         },
         flag: { level: 0 },
-        message: "Opposite words make two separate claims read as a contrast.",
-        suggestion: "Say the claim that matters plainly and drop the half that only sets it up.",
+        message: "Do these opposite words stitch two separate claims together?",
+        suggestion: "If so, state each claim on its own, or keep only the one that matters.",
         examples_bad: [
           "The naming convention is followed in every service and written down in none.",
           "The feature flag is respected by every client and owned by no one."
@@ -494,7 +496,7 @@ module Sloplint
           "Reads return in two milliseconds; writes can block for a full second.",
           "Nobody wrote the naming convention down."
         ],
-        rationale: "Setting everywhere against nowhere, or always against never, makes two unrelated facts sound like one finding. The reader learns nothing from the mirror: 'identical everywhere it runs and documented nowhere' says what 'identical, but not documented' says. Opposites that compare one thing in two cases, a job that runs in staging and not in production, carry the contrast in the facts and are fine. corrective-contrast flags a contrast whose denied half denies nothing a reader held; this is the case where two claims are set against each other by opposite words."
+        rationale: "Setting everywhere against nowhere, or always against never, makes two unrelated facts sound like one finding. The reader learns nothing from the mirror: 'identical everywhere it runs and documented nowhere' says what 'identical, but not documented' says. Opposites that compare one thing in two cases, a job that runs in staging and not in production, carry the contrast in the facts and are fine. A sentence with no all-word set against its negation gets its own answer, so a plain contrast is not read as a mirror. corrective-contrast flags a contrast whose denied half denies nothing a reader held; this is the case where two claims are set against each other by opposite words."
       ),
       Rule.new(
         id: "positive-form", category: "sentence", unit: :sentence, severity: "info", confidence: "medium",

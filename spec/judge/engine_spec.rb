@@ -207,7 +207,7 @@ RSpec.describe Sloplint::Judge::Engine do
   end
 
   it "caps a note's confidence at the rule's, and still reports it without strict" do
-    matched = rules.find { |r| r.id == "mirrored-opposites" }
+    matched = rules.find { |r| r.id == "dressed-pair" }
     # The rule only runs when the user names it, so its low ceiling caps what
     # the note says and does not drop the note.
     expect(described_class.scan(text, rules: [matched], backend: flag_all).notes.map(&:confidence).uniq).to eq(["low"])
