@@ -519,41 +519,41 @@ RSpec.describe Sloplint::Judge::Engine do
     expect(Thread.list.size).to eq(before)
   end
 
-# A default run used to ask each request that made a note a second time
-# and keep the note only when the answer repeated. That second ask is gone
-# at every level.
-describe "one ask per request" do
-  # Flags on the first ask of each request and never again, so a second
-  # ask would drop every note.
-  def flaky
-    asked = Hash.new(0)
-    FakeBackend.new do |state, name, q|
-      asked[[state, name]] += 1
-      asked[[state, name]] == 1 ? level(0, size: q["criteria"].size) : level(q["criteria"].size - 1, size: q["criteria"].size)
+  # A default run used to ask each request that made a note a second time
+  # and keep the note only when the answer repeated. That second ask is gone
+  # at every level.
+  describe "one ask per request" do
+    # Flags on the first ask of each request and never again, so a second
+    # ask would drop every note.
+    def flaky
+      asked = Hash.new(0)
+      FakeBackend.new do |state, name, q|
+        asked[[state, name]] += 1
+        asked[[state, name]] == 1 ? level(0, size: q["criteria"].size) : level(q["criteria"].size - 1, size: q["criteria"].size)
+      end
+    end
+
+    it "asks each request once and keeps every note it made, at every level" do
+      %w[low medium high].each do |min_confidence|
+        backend = flaky
+        result = described_class.scan(text, rules: [para_rule, sent_rule], backend:, min_confidence:)
+        # 1 paragraph of three sentences, and 6 sentences in all.
+        expect(backend.calls.size).to eq(7)
+        expect(backend.calls.map(&:first).uniq.size).to eq(7)
+        expect(result.usage["requests"]).to eq(7)
+        expect(result.notes.map(&:rule).tally).to eq("wrap-up" => 1, "no-news" => 6)
+      end
+    end
+
+    it "writes only the usage line on stderr, and no count of notes left out" do
+      err = StringIO.new
+      result = described_class.scan_sources([["a.md", text]], name: "sloplint-judge", err:, rules: [para_rule], backend: flaky)
+      expect(err.string.lines.size).to eq(1)
+      expect(result.usage).not_to have_key("notes_left_out")
+      expect(result.usage["requests"]).to eq(1)
+      expect(result.notes.size).to eq(1)
     end
   end
-
-  it "asks each request once and keeps every note it made, at every level" do
-    %w[low medium high].each do |min_confidence|
-      backend = flaky
-      result = described_class.scan(text, rules: [para_rule, sent_rule], backend:, min_confidence:)
-      # 1 paragraph of three sentences, and 6 sentences in all.
-      expect(backend.calls.size).to eq(7)
-      expect(backend.calls.map(&:first).uniq.size).to eq(7)
-      expect(result.usage["requests"]).to eq(7)
-      expect(result.notes.map(&:rule).tally).to eq("wrap-up" => 1, "no-news" => 6)
-    end
-  end
-
-  it "writes only the usage line on stderr, and no count of notes left out" do
-    err = StringIO.new
-    result = described_class.scan_sources([["a.md", text]], name: "sloplint-judge", err:, rules: [para_rule], backend: flaky)
-    expect(err.string.lines.size).to eq(1)
-    expect(result.usage).not_to have_key("notes_left_out")
-    expect(result.usage["requests"]).to eq(1)
-    expect(result.notes.size).to eq(1)
-  end
-end
 
   it "raises BackendError out of the parallel map" do
     failing = Class.new do

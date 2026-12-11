@@ -270,6 +270,8 @@ module Sloplint
 
             commands:
               check         scan paths (or stdin) with the judge's rules only [default]
+                            --min-confidence low|medium|high reports only notes at that confidence
+                            or above; default: low, every note (`check --help` for the rest)
               compare A B   which of two passages a plain-prose editor keeps (--drift for rewrites)
               rules         list the judge's rule catalog (add --json)
               explain ID    print one rule's question, levels, rationale and fixtures
