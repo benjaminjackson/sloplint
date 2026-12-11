@@ -5,10 +5,23 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## sloplint-judge
 
-### [Unreleased]
+### [0.4.0] - 2026-12-11
 
+- New sentence rule `made-up-term` (`info`, `low`, off by default): a
+  phrase the writer made up and uses as the name of a thing, a step or a
+  check, which nobody in the field says and the reader cannot look up.
+  Ordinary English, a term of art however specialized, a proper name or
+  identifier, and a term the text defines pass.
 - The heading rules no longer flag a heading that sums up its section. `reframe-heading` passes a named subject's measured change and flags a claim followed by a denial of a rival ("X, not Y"). `pitch-heading` passes a finding stated with its subject and count. `generic-heading` and `reading-guide-heading` pass a placeholder heading with nothing under it.
 - A default run now asks the sentence rules about every sentence of every paragraph, as `--strict` does, and sends no triage question. Before, a sentence in a paragraph of three or more sentences that no paragraph rule and no triage answer flagged was never asked, so a default run missed notes that `--strict` made. A default run still drops low-confidence notes and leaves out notes that do not repeat on a second ask. It sends more requests than before.
+- `name-the-thing` no longer flags "the former" or "the latter" after two
+  things just named. It still flags a stand-in noun for a named thing, an
+  allusion to a side it never names, and a document pointing at itself.
+  It stays off by default.
+- `dressed-pair` asks first whether the sentence sets two things side by
+  side, and gives "no pair" its own level. A sentence that refers back to
+  two things to say what is true of them now passes. It stays off by
+  default.
 - `mirrored-opposites` now runs by default, at `medium` confidence. Its
   question asks first whether the sentence sets an all-word against its
   negation, and gives "no such pair" its own level, so a plain "X, but
@@ -24,8 +37,7 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   engineering prose, 7 of its 8 hits were fair.
 - `padded-series` now runs by default, at `medium` confidence. Its question
   asks first whether the sentence has a series, and gives "no series" its
-  own level. The triage question now looks for it
-  too. In a default run over 101,000 words of engineering prose, 9 of its
+  own level. In a default run over 101,000 words of engineering prose, 9 of its
   11 hits were fair.
 - A rule now runs by default when its default output is worth reading:
   most of its flags are fair, or it misfires rarely on a tell grating
@@ -58,8 +70,7 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   self-hosted broker."). Before, any sentence that said it stated a
   decision passed, so a contrast written with "chose" was never flagged.
   A decision that gives its reason still passes, and so does a stated
-  assumption. The triage question has a clause for the same thing, so
-  the sentence is reached inside a long paragraph too. Design documents
+  assumption. Design documents
   get a few more notes. Asked once about each of 858 sentences with not,
   rather than or instead of in public design documents, the rule flagged
   448 before and 463 after in one run, and 447 and 464 in a second.
@@ -80,8 +91,6 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   135 requests to about 168, and from $0.024 to about $0.026.
 - `positive-form` now runs in a plain `--judge` run. Before, only
   `--strict` or `--select positive-form` ran it. Its question is unchanged.
-  The triage question now also sends a paragraph on to the sentence rules
-  when a sentence in it makes its claim by saying what something is not.
   A plain run on this README went from 126 requests to 135.
 - The judge now reads a list item that holds a sentence, and a blockquote
   that opens as the writer's own note (`> [!NOTE]`, `> **Warning:**` and
@@ -143,11 +152,6 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   the document pointing at itself ("this entire writeup"). A position that
   is the thing's own name (step 4, the second retry, Q3), a which-clause
   about named things, and a pronoun pointing at something just named pass.
-- New sentence rule `made-up-term` (`info`, `low`, off by default): a
-  phrase the writer made up and uses as the name of a thing, a step or a
-  check, which nobody in the field says and the reader cannot look up.
-  Ordinary English, a term of art however specialized, a proper name or
-  identifier, and a term the text defines pass.
 - New sentence rule `device-before-claim` (`info`, `medium`): a sentence
   that makes its claim through a device -- a mirror or matched pair, a
   riddle, a held-back answer, a singled-out position in a list, a coined
@@ -281,10 +285,19 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## sloplint
 
-## [Unreleased]
+## [0.12.0] - 2026-12-11
 
 ### Changed
 
+- `--judge` runs sloplint-judge 0.4.0: a default run now asks the judge's
+  sentence rules about every sentence, and the `--strict` help now says
+  what the flag adds (the off-by-default rules, low-confidence notes, one
+  ask instead of two).
+- The default-run gate no longer has a five-hit minimum. A rule runs by
+  default when its default output is worth reading: most of its flags are
+  fair, or it misfires rarely on a tell grating enough that a dismissed
+  flag costs less than a miss. A rule let in on the second condition words
+  its note as a question.
 - The default-run gate in `docs/SPEC.md`, `docs/JUDGE.md` and the README
   now has a minimum: fewer than five hits read in the engineering register
   is too few to decide, and the rule stays as it is. The gate covers the
