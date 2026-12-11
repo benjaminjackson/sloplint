@@ -123,7 +123,9 @@ module Sloplint
     # the sentence instead; the text is only being blanked, so what it costs
     # is one visible character, not a broken link.
     # A fence opens and closes at the start of a line, with three or more
-    # backticks; the opener may carry an info string and the closer nothing
+    # backticks or three or more tildes, and a closer must use the same
+    # character as its opener (a tilde fence can hold a line of backticks and
+    # the reverse); the opener may carry an info string and the closer nothing
     # but whitespace. The line start is the shape that matters: a fence
     # quoted inside a code span, which is how a document explains fences,
     # opened a block in the middle of a sentence and every fence after it in
@@ -134,7 +136,7 @@ module Sloplint
     # further in than three spaces. What that costs is an indented code block
     # whose own content has a line of backticks in it, which is rare, and the
     # only thing it costs there is more blanking.
-    MARKDOWN_NOISE = /(?<block>^[ \t]*`{3,}[^\n]*\n.*?^[ \t]*`{3,}[ \t]*$|<!--.*?-->)|(?<inline>`[^`\n]*`|https?:\/\/\S*[^\s.,;:!?)\]])/m
+    MARKDOWN_NOISE = /(?<block>^[ \t]*`{3,}[^\n]*\n.*?^[ \t]*`{3,}[ \t]*$|^[ \t]*~{3,}[^\n]*\n.*?^[ \t]*~{3,}[ \t]*$|<!--.*?-->)|(?<inline>`[^`\n]*`|https?:\/\/\S*[^\s.,;:!?)\]])/m
 
     def blank_markdown(text)
       text.gsub(MARKDOWN_NOISE) { |s| s.gsub(/[^\n]/, " ") }
