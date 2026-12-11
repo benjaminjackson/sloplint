@@ -69,6 +69,36 @@ RSpec.describe Sloplint::Engine do
       expect(described_class.blank_markdown("```json\n{\"a\": 1}\n```\n").strip).to be_empty
     end
 
+    it "blanks a tilde fence like a backtick fence and keeps its newlines" do
+      text = "Before it.\n\n~~~\n### C: one thing here; another thing here\n~~~\n\nAfter it.\n"
+      out = described_class.blank_markdown(text)
+      expect(out.lines.size).to eq(text.lines.size)
+      expect(out.lines[2..4].map(&:strip)).to all(be_empty)
+      expect(out.lines.first).to eq("Before it.\n")
+      expect(out.lines.last).to eq("After it.\n")
+    end
+
+    it "blanks a tilde fence that carries an info string" do
+      expect(described_class.blank_markdown("~~~ruby\nputs 1\n~~~\n").strip).to be_empty
+    end
+
+    # A closer must use the opener's character, so a line of the other kind
+    # inside a fence is code, not the end of it.
+    it "keeps a backtick line inside a tilde fence, and a tilde line inside a backtick fence, as code" do
+      tilde = "~~~\nline one\n```\nline two\n~~~\nProse after.\n"
+      expect(described_class.blank_markdown(tilde).lines.last).to eq("Prose after.\n")
+      expect(described_class.blank_markdown(tilde).lines[0..4].map(&:strip)).to all(be_empty)
+
+      backtick = "```\nline one\n~~~\nline two\n```\nProse after.\n"
+      expect(described_class.blank_markdown(backtick).lines.last).to eq("Prose after.\n")
+      expect(described_class.blank_markdown(backtick).lines[0..4].map(&:strip)).to all(be_empty)
+    end
+
+    it "does not open a tilde fence in the middle of a sentence" do
+      text = "A strikethrough looks like ~~~this~~~ and the sentence goes on.\nA second sentence here.\n"
+      expect(described_class.blank_markdown(text)).to eq(text)
+    end
+
     # CommonMark measures a fence's indent from whatever contains it, so a
     # fence inside "10. " stands four spaces in and one inside a nested
     # bullet further still. Three spaces of indent is the limit only for a
