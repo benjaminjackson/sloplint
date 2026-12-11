@@ -5,6 +5,11 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## sloplint-judge
 
+### [Unreleased]
+
+- `device-before-claim` no longer flags a sentence that reports which of
+  several parties did something, or that only one did, unless it claims that place is the one that matters.
+
 ### [0.4.0] - 2026-12-11
 
 - New sentence rule `made-up-term` (`info`, `low`, off by default): a
