@@ -11,6 +11,11 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
   question asks first whether the sentence sets an all-word against its
   negation, and gives "no such pair" its own level, so a plain "X, but
   not Y" no longer reads as a pair of opposites.
+- `said-before` asks whether the reader has already been told what the
+  sentence says, and gives a sentence that refers back but adds something
+  its own level. Headings, labels, captions, sign-offs and fragments now
+  pass. It stays off by default: of 16 random hits from 31 in a default
+  run over 101,000 words of engineering prose, 5 were fair.
 - `corrective-contrast` now runs by default, at `medium` confidence, with a
   question that names the contrast frames, and a note that asks whether a
   reader believed the denied half. In a default run over 101,000 words of
