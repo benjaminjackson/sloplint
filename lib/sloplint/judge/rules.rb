@@ -8,7 +8,7 @@ module Sloplint
     #   heading is asked about with the section under it.
     # severity: what the construct costs the prose -- "error", "warning", "info".
     # confidence: a ceiling on the note's confidence, and how likely a flag is a
-    #   false positive, as in sloplint. A "low" rule stays out of the default run.
+    #   false positive, as in sloplint.
     # question: the System One question, verbatim in the shape the adapter sends.
     #   %{register} in the instructions is filled from --register.
     # flag: which answer makes a note. { level: 0 } for a score. The engine reads
@@ -136,7 +136,7 @@ module Sloplint
           "Checkout returned 500 for 58 minutes; that is in the load balancer logs. The schema change at 14:02 is the likely cause, since the errors start two minutes after it, but we have not reproduced it in staging. If it is the cause, the two other services on the same table are exposed too.",
           "Create the index concurrently so the table stays writable. Watch pg_stat_progress_create_index until it finishes. Then run the dashboard query once and compare the plan."
         ],
-        rationale: "A paragraph in which a measurement, an inference and an opinion all arrive as flat conclusions gives the reader no way to weigh any of it. Human prose in these registers marks its guesses and gives its judgments a reason; model prose delivers every sentence at the same certainty. The escape clause for paragraphs that are only facts, steps or events is the fairness narrowing: a reference page is flat by design. Low, so off by default: a design document argues in flat sentences on purpose."
+        rationale: "A paragraph in which a measurement, an inference and an opinion all arrive as flat conclusions gives the reader no way to weigh any of it. Human prose in these registers marks its guesses and gives its judgments a reason; model prose delivers every sentence at the same certainty. The escape clause for paragraphs that are only facts, steps or events is the fairness narrowing: a reference page is flat by design. Low: a design document argues in flat sentences on purpose."
       ),
 
       Rule.new(

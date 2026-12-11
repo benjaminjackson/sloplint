@@ -149,8 +149,9 @@ check options:
   --markdown           still accepted; changes nothing (code is always skipped)
   --select IDS         only run these rules (comma-separated ids or categories)
   --ignore IDS         skip these rules
-  --strict             run every rule, including the off-by-default ones;
-                       their low-confidence notes are places to look, not findings
+  --min-confidence L   low (default), medium or high: report only notes at that
+                       confidence or above; low-confidence notes are places to
+                       look, not findings
 ```
 
 `check` is the default command. A first argument that is not a command name is
@@ -301,9 +302,9 @@ dash). **Confidence** is how likely a match is a false positive: `high` when
 almost every hit is the real tell, `medium` when ordinary prose makes the
 same shape often enough that an agent should read the rationale first, `low`
 when the pattern cannot separate the tell from the ordinary use at all. The
-`low` rules are the ones that stay out of the default run; `--strict`,
-or naming one by its own id, turns them on. A rule is on by default when
-its default-mode output in the engineering register (READMEs, design
+`low` rules run by default; `--min-confidence medium` or `high` leaves them
+out unless one is named by its own id. A rule sits above `low` when
+its output in the engineering register (READMEs, design
 documents, incident reports, reference documentation) is worth reading: either
 most of what it flags is something a reader would cut or rewrite, whoever wrote
 it, or it misfires rarely and what it catches is grating enough that a
@@ -330,7 +331,7 @@ The writer grades their own prose or claim.
 - `earns-its-place` — "earns its place/keep" (any possessive); possessive required; `high` confidence
 - `does-a-lot-of-work` — "does a lot of work here/in that sentence", "a lot of heavy lifting"; plain "the heavy lifting" excluded
 - `exact-exactly` — the reflexive intensifier: "that's exactly", "exactly right", "exactly the point", "the exact problem", "know exactly why"; matches the tell as a closed set of frames rather than matching the word and subtracting an allow-list; a measured quantity ("the exact diameter", "the exact CPU time") is silent by construction. `medium` confidence
-- `genuinely` — any "genuinely"; `low` confidence, off by default; no narrowing holds. Read in the engineering register (407,875 words in four registers, code blanked): 0 hits, so 0 read and 0 fair, too few to decide, and it stays off.
+- `genuinely` — any "genuinely"; `low` confidence; no narrowing holds. Read in the engineering register (407,875 words in four registers, code blanked): 0 hits, so 0 read and 0 fair, too few to decide, and it stays at `low`.
 - `the-punchline-is` — "the punchline is/:/?", "the honest answer/version is"; "short version" left out; ordinary writing
 - `announced-takeaway` — colon-led label: "The pattern/lesson/takeaway…:"; sentence-initial
 - `cataphoric-teaser` — the forward-pointing tease, sentence-initial, in three closed frames: an optional forward demonstrative ("here's", "here is", "this is", with one lead-in word allowed: "So here's"), a noun slot (what / the part / the thing / the bit / the secret), a scarcity subject (nobody, no one, most X, few people, hardly anyone, almost nobody, people), up to two adverbs, and a verb of telling, getting wrong, talking about, admitting or noticing: "Here's what nobody tells you about hiring.", "The part most people get wrong is the rollback." Without the demonstrative the sentence must reach a copula or a colon ("What nobody tells you is…"), since "What nobody tells you gets forgotten." is a report, and "they" is allowed only after a demonstrative, since a bare "What they don't realize is" refers to the people in the story. "That's what nobody understands" points backward and is left alone.
@@ -364,7 +365,7 @@ Rhythm: repetition, parallelism, and the long-then-short kicker.
 - `same-determiner-chain` — 3+ comma-separated items opening on the same determiner or quantifier (every, each, your, more, …); backreference; counts items; "one" and "no" left to their own rules; the narrative possessives (my, his, her, their, its) left out; items lowercase-led, so proper nouns are not a chain; `medium` confidence
 - `real-x-real-y` — the same "real" used twice attributively in one sentence, in front of two different nouns: "real API calls … real credentials"; needs no noun list -- narrowed by requiring two attributive uses of the intensifier naming two different things; a hyphen on either side of "real" (real-time, non-real) takes it out of the running; a closed list drops the fixed senses (real time, real-world, real numbers/roots, real user (monitoring), real estate, real money) and the function words that continue a predicative "is real"
 - `epistrophe` — two clauses ending on the same two-word phrase, the second closing the sentence; two backreferences, so the phrase may be hard-wrapped; no article-led phrase, second word 4+ letters, second clause 5–60 chars with no internal punctuation and capped whitespace; `medium` confidence. Read in the engineering register (407,875 words in four registers, code blanked; at most 10 hits shown per register): 21 hits, 20 read, 11 fair (READMEs 0 of 1, design documents 7 of 7, reference documentation 3 of 10, incident reports 1 of 2), so it runs by default
-- `phrase-echo` — the same three words again within about 400 words; backreference in a lookahead, so the match is the first occurrence; each word 4+ characters and lowercase-led, one of them 6+ letters with nothing but letters, so function-word runs, contractions, proper nouns and Title Case headings are out; a repeat that opens on a quote mark, backtick, emphasis marker or hyphen is out; the gap crosses paragraph breaks but not a list item, a table row or 80+ non-word characters; off by default; `low` confidence. Read in the engineering register (407,875 words in four registers, code blanked): 744 hits, 40 read with the repeat shown. They were not marked one by one; the maintainer judged the rule unreliable there, because a technical document repeats a phrase on purpose so the reader sees a thing named the same way, and that verdict keeps it off
+- `phrase-echo` — the same three words again within about 400 words; backreference in a lookahead, so the match is the first occurrence; each word 4+ characters and lowercase-led, one of them 6+ letters with nothing but letters, so function-word runs, contractions, proper nouns and Title Case headings are out; a repeat that opens on a quote mark, backtick, emphasis marker or hyphen is out; the gap crosses paragraph breaks but not a list item, a table row or 80+ non-word characters; `low` confidence. Read in the engineering register (407,875 words in four registers, code blanked): 744 hits, 40 read with the repeat shown. They were not marked one by one; the maintainer judged the rule unreliable there, because a technical document repeats a phrase on purpose so the reader sees a thing named the same way, and that verdict keeps it off
 - `is-is` — doubled copula: "what it is is …", "the thing is, is that …"; comma optional
 - `the-x-is-the-x` — "the X … is the X …": the same abstract head noun on both sides of the copula; backreference; closed list of heads that cannot name an object (key, cost, unit are out); the clause between is capped at 50 chars and may not hold a comma, semicolon or colon; the second head must be followed by a preposition, determiner, quantifier, pronoun, plural noun or punctuation, so compounds are out; "isn't" counts
 - `the-x-is-not-the-x` — "the X … is not the X …": any head noun on both sides of a negated copula (is not, isn't, was not, were not); backreference; the clause between is capped at 50 chars and may not hold sentence punctuation, a comma, semicolon or colon; "of" after the second head and "the same X" are out, since both name the difference; the-x-is-the-x's abstract heads are skipped so each sentence is reported once; `medium` confidence
@@ -470,10 +471,9 @@ This is a first-class requirement, not an afterthought.
 - `sloplint rules` prints the catalog: id, category, severity, confidence,
   one-line description — and with `--json`, the machine version an agent can
   enumerate, including each rule's `severity`, `confidence` and `rationale`.
-- Naming a category in `check --select` runs only that category's non-low
-  rules; naming a rule's own id runs it regardless. `--strict` alone runs the
-  whole catalog, low-confidence rules included; with `--select` it only widens
-  the named categories to include their low-confidence members.
+- `check --min-confidence LEVEL` leaves out the rules below LEVEL. Naming a
+  category in `--select` runs only that category's rules at or above it;
+  naming a rule's own id runs it at any level.
 - `sloplint explain no-x-no-y` prints the rule's message, rationale, a bad
   example and an ok (non-matching) example. Agents call this to decide whether a
   flag is worth acting on.

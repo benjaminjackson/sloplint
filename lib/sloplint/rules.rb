@@ -8,7 +8,7 @@ module Sloplint
   # skip: Regexps that, if they match the matched text, drop the note (exclusions).
   # severity: what the construct costs the prose -- "error", "warning", "info".
   # confidence: how likely a match is a false positive -- "high", "medium", "low".
-  #   A "low" rule stays out of the default run; --strict or its own id turns it on.
+  #   --min-confidence medium or high leaves a "low" rule out unless its own id is selected.
   Rule = Data.define(
     :id, :category, :severity, :confidence, :pattern, :message, :suggestion,
     :examples_bad, :examples_ok, :count_group, :skip, :rationale
@@ -410,7 +410,7 @@ module Sloplint
       # self-repeat is deliberate, and "re-shared" is not "shared". One
       # backreference per word so either occurrence may be hard-wrapped.
       #
-      # Off by default, on the maintainer's reading of its hits in the
+      # Low confidence, on the maintainer's reading of its hits in the
       # engineering register: a technical document repeats a three-word
       # phrase on purpose, so the reader sees a thing named the same way
       # again, and the pattern cannot tell that from a phrase reused for
@@ -467,7 +467,7 @@ module Sloplint
       rationale: "A model reuses a phrase it has just minted because its own recent output is " \
                  "the likeliest continuation, so the same three words turn up again a few " \
                  "paragraphs on, doing no new work. Terms of art repeat too, and the pattern " \
-                 "cannot tell a coined phrase from a name, so the rule is off by default."
+                 "cannot tell a coined phrase from a name, so the rule is low confidence."
     ),
     Rule.new(
       id: "did-not-x-did-not-y",
@@ -2463,11 +2463,11 @@ module Sloplint
       category: "self-rating",
       severity: "info",
       confidence: "low",
-      # Off by default. There is no narrowing here: the difference between
+      # Low confidence. There is no narrowing here: the difference between
       # the tell and the real use is whether a contrast exists in the
       # surrounding argument, which no regex can see. Read in the
       # engineering register it made no hits at all, too few to decide
-      # whether it belongs in the default run, so it stays out. Selectable
+      # whether it belongs above low, so it stays there. Selectable
       # when a writer wants every occurrence listed back to them.
       pattern: /\bgenuinely\b/i,
       message: '"Genuinely" asserts sincerity instead of earning it (heuristic; high false-positive).',

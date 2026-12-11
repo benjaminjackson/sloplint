@@ -27,16 +27,15 @@ RSpec.describe Sloplint::Judge::Engine do
   end
 
   # A paragraph rule asks how a paragraph opens or how it ends, and a
-  # paragraph of one or two sentences has no answer to give. --strict used to
-  # ask anyway; it now leaves this gate where it is, so the short paragraphs
-  # are read by the sentence rules, and the requests that had no answer are
-  # not paid for.
-  it "skips paragraphs under three sentences, under --strict as well" do
-    described_class.scan(text, rules: [para_rule], backend: flag_all)
-    expect(flag_all.calls.map { |s, _| s["sentence_count"] }.uniq).to eq([3])
-    strict = FakeBackend.new
-    described_class.scan(text, rules: [para_rule], backend: strict, strict: true)
-    expect(strict.calls.map { |s, _| s["sentence_count"] }).to eq([3])
+  # paragraph of one or two sentences has no answer to give. The gate holds
+  # at every --min-confidence, so the short paragraphs are read by the
+  # sentence rules, and the requests that had no answer are not paid for.
+  it "skips paragraphs under three sentences, at every --min-confidence" do
+    %w[low medium high].each do |min_confidence|
+      backend = FakeBackend.new
+      described_class.scan(text, rules: [para_rule], backend:, min_confidence:)
+      expect(backend.calls.map { |s, _| s["sentence_count"] }).to eq([3])
+    end
   end
 
   it "runs sentence rules on every sentence, in flagged paragraphs and unflagged ones alike" do
@@ -140,12 +139,11 @@ RSpec.describe Sloplint::Judge::Engine do
     expect(flag_all.calls.map(&:first).uniq.size).to eq(6)
   end
 
-  it "makes no note of a low-confidence answer in a default run, paragraph or sentence" do
+  it "makes no note of a low-confidence answer at --min-confidence medium, paragraph or sentence" do
     one_para = "First fact here. Second fact here. In short, facts matter.\n"
     backend = FakeBackend.new { |_s, _n, q| level(0, size: q["criteria"].size, confidence: 0.4) }
-    result = described_class.scan(one_para, rules: [para_rule, sent_rule], backend: backend)
+    result = described_class.scan(one_para, rules: [para_rule, sent_rule], backend: backend, min_confidence: "medium")
     expect(result.notes).to be_empty
-    expect(result.left_out).to eq(0)
     # The sentences are still asked; only the answer is dropped.
     expect(backend.calls.count { |s, _| s.key?("target") }).to eq(3)
   end
@@ -167,24 +165,31 @@ RSpec.describe Sloplint::Judge::Engine do
       .to raise_error(Sloplint::Judge::BackendError, /no answer for/)
   end
 
-  it "bands the model's confidence and keeps low notes only under strict" do
-    backend = FakeBackend.new { |_s, _n, _q| level(0, confidence: 0.6) }
-    expect(described_class.scan(text, rules: [para_rule], backend: backend).notes.first.confidence).to eq("medium")
-    low = FakeBackend.new { |_s, _n, _q| level(0, confidence: 0.4) }
-    expect(described_class.scan(text, rules: [para_rule], backend: low).notes).to be_empty
-    expect(described_class.scan(text, rules: [para_rule], backend: low, strict: true).notes.first.confidence).to eq("low")
+  # The answer gate at each level: an answer is kept when its own band is at
+  # the level or above. para_rule is a high rule, so the band alone decides.
+  it "bands the model's confidence and keeps an answer only at its band or a lower level" do
+    { 0.8 => "high", 0.6 => "medium", 0.4 => "low" }.each do |confidence, band|
+      backend = FakeBackend.new { |_s, _n, _q| level(0, confidence:) }
+      %w[low medium high].each do |min_confidence|
+        notes = described_class.scan(text, rules: [para_rule], backend:, min_confidence:).notes
+        kept = described_class::RANK[band] <= described_class::RANK[min_confidence]
+        expect(notes.map(&:confidence)).to eq(kept ? [band] : [])
+      end
+    end
   end
 
-  it "caps a note's confidence at the rule's, and still reports it without strict" do
+  it "caps a note's confidence at the rule's, and still reports it at the default" do
     matched = rules.find { |r| r.id == "dressed-pair" }
-    # The rule only runs when the user names it, so its low ceiling caps what
-    # the note says and does not drop the note.
-    expect(described_class.scan(text, rules: [matched], backend: flag_all).notes.map(&:confidence).uniq).to eq(["low"])
-    result = described_class.scan(text, rules: [matched], backend: flag_all, strict: true)
-    expect(result.notes.map(&:confidence).uniq).to eq(["low"])
-    # A low-confidence answer is still dropped outside strict, ceiling or no.
+    # A rule below the level is left out before the run unless the user
+    # names it, so its low ceiling caps what the note says and does not drop
+    # the note, at any level.
+    %w[low medium high].each do |min_confidence|
+      notes = described_class.scan(text, rules: [matched], backend: flag_all, min_confidence:).notes
+      expect(notes.map(&:confidence).uniq).to eq(["low"])
+    end
+    # A low-confidence answer is still dropped at medium, ceiling or no.
     unsure = FakeBackend.new { |_s, _n, _q| level(0, confidence: 0.4) }
-    expect(described_class.scan(text, rules: [matched], backend: unsure).notes).to be_empty
+    expect(described_class.scan(text, rules: [matched], backend: unsure, min_confidence: "medium").notes).to be_empty
   end
 
   # --markdown promises to skip HTML comments and fenced code. The note still
@@ -213,13 +218,11 @@ RSpec.describe Sloplint::Judge::Engine do
     expect(flag_all.calls.first.last["wrap-up"]["instructions"]).to include("a home cook")
   end
 
-  # The second request is the second ask of the default run; it counts in
-  # usage like the first.
   it "batches all rules of one unit into one request and sums usage once per request" do
     result = described_class.scan(text, rules: rules.select { |r| r.unit == :paragraph }, backend: flag_all)
-    expect(flag_all.calls.size).to eq(2)
+    expect(flag_all.calls.size).to eq(1)
     expect(flag_all.calls.first.last.keys).to match_array(rules.select { |r| r.unit == :paragraph }.map(&:id))
-    expect(result.usage).to eq("requests" => 2, "input_tokens" => 200)
+    expect(result.usage).to eq("requests" => 1, "input_tokens" => 100)
   end
 
   # The requests are already paid for by the time usage is summed, so a
@@ -233,7 +236,7 @@ RSpec.describe Sloplint::Judge::Engine do
                                     usage: { "input_tokens" => 100, "cache" => { "read" => 5 }, "note" => "hi" })
       end
     end
-    result = described_class.scan(text, rules: [para_rule], backend: odd, strict: true)
+    result = described_class.scan(text, rules: [para_rule], backend: odd)
     expect(result.usage).to eq("requests" => 1, "input_tokens" => 100)
   end
 
@@ -378,12 +381,12 @@ RSpec.describe Sloplint::Judge::Engine do
   # says least would say the most.
   it "does not flag a score answer whose top level is tied" do
     tied = FakeBackend.new { |_s, _n, _q| [[0.5, 0.5, 0.0], 0.9] }
-    expect(described_class.scan(text, rules: [para_rule], backend: tied, strict: true).notes).to eq([])
+    expect(described_class.scan(text, rules: [para_rule], backend: tied).notes).to eq([])
     # A hair above the other two is still a winner, and still a flag.
     nearly = FakeBackend.new { |_s, _n, _q| [[0.34, 0.33, 0.33], 0.9] }
-    expect(described_class.scan(text, rules: [para_rule], backend: nearly, strict: true).notes).not_to be_empty
+    expect(described_class.scan(text, rules: [para_rule], backend: nearly).notes).not_to be_empty
     all_tied = FakeBackend.new { |_s, _n, _q| [[0.33, 0.33, 0.33], 0.9] }
-    expect(described_class.scan(text, rules: [para_rule], backend: all_tied, strict: true).notes).to eq([])
+    expect(described_class.scan(text, rules: [para_rule], backend: all_tied).notes).to eq([])
     expect(Sloplint::Judge::Answer.new(type: "score", probabilities: [0.5, 0.5], confidence: 0.9).top).to be_nil
     expect(Sloplint::Judge::Answer.new(type: "score", probabilities: [0.1, 0.9], confidence: 0.9).top).to eq(1)
   end
@@ -516,70 +519,38 @@ RSpec.describe Sloplint::Judge::Engine do
     expect(Thread.list.size).to eq(before)
   end
 
-  describe "the second ask of a default run" do
-    # Flags on the first ask of each request and, when `again` is false, not
-    # on the second. Sentence requests flag only when `sentences` is true.
-    def flaky(again:, sentences: true)
+  # A default run used to ask each request that made a note a second time
+  # and keep the note only when the answer repeated. That second ask is gone
+  # at every level.
+  describe "one ask per request" do
+    # Flags on the first ask of each request and never again, so a second
+    # ask would drop every note.
+    def flaky
       asked = Hash.new(0)
       FakeBackend.new do |state, name, q|
         asked[[state, name]] += 1
-        flag = state.key?("target") ? sentences : true
-        flag &&= again if asked[[state, name]] > 1
-        flag ? level(0, size: q["criteria"].size) : level(q["criteria"].size - 1, size: q["criteria"].size)
+        asked[[state, name]] == 1 ? level(0, size: q["criteria"].size) : level(q["criteria"].size - 1, size: q["criteria"].size)
       end
     end
 
-    it "keeps a paragraph note the second ask repeats, and asks only the rule that noted" do
-      backend = flaky(again: true)
-      result = described_class.scan(text, rules: [para_rule, sent_rule], backend:)
-      expect(result.notes.map(&:rule)).to include("wrap-up")
-      second = backend.calls.select { |s, _| s.key?("sentence_count") }.last
-      expect(second.last.keys).to eq(["wrap-up"])
-      expect(result.left_out).to eq(0)
-    end
-
-    it "leaves out a note the second ask does not repeat, paragraph and sentence alike" do
-      result = described_class.scan(text, rules: [para_rule, sent_rule], backend: flaky(again: false))
-      expect(result.notes).to be_empty
-      # 1 paragraph note, and 6 sentence notes from the flagged and the short paragraphs.
-      expect(result.left_out).to eq(7)
-    end
-
-    it "leaves out a sentence note in an unflagged paragraph that the second ask does not repeat" do
-      asked = Hash.new(0)
-      backend = FakeBackend.new do |state, name, q|
-        size = q["criteria"].size
-        next level(size - 1, size:) unless state.key?("target")
-
-        asked[[state, name]] += 1
-        asked[[state, name]] == 1 ? level(0, size:) : level(size - 1, size:)
+    it "asks each request once and keeps every note it made, at every level" do
+      %w[low medium high].each do |min_confidence|
+        backend = flaky
+        result = described_class.scan(text, rules: [para_rule, sent_rule], backend:, min_confidence:)
+        # 1 paragraph of three sentences, and 6 sentences in all.
+        expect(backend.calls.size).to eq(7)
+        expect(backend.calls.map(&:first).uniq.size).to eq(7)
+        expect(result.usage["requests"]).to eq(7)
+        expect(result.notes.map(&:rule).tally).to eq("wrap-up" => 1, "no-news" => 6)
       end
-      result = described_class.scan("A one. B two. C three.\n", rules: [para_rule, sent_rule], backend:)
-      expect(result.notes).to be_empty
-      expect(result.left_out).to eq(3)
     end
 
-    it "asks once under --strict and keeps every note" do
-      backend = flaky(again: false)
-      result = described_class.scan(text, rules: [para_rule, sent_rule], backend:, strict: true)
-      expect(backend.calls.map(&:first).uniq.size).to eq(backend.calls.size)
-      expect(result.notes.map(&:rule).tally).to eq("wrap-up" => 1, "no-news" => 6)
-      expect(result.left_out).to eq(0)
-    end
-
-    it "says on stderr how many notes were left out, and carries the count under judge" do
+    it "writes only the usage line on stderr, and no count of notes left out" do
       err = StringIO.new
-      result = described_class.scan_sources([["a.md", text]], name: "sloplint-judge", err:, rules: [para_rule],
-                                                              backend: flaky(again: false))
-      expect(err.string.lines.last).to eq("1 note did not repeat on a second ask and was left out; --strict shows it.\n")
-      expect(result.usage["notes_left_out"]).to eq(1)
-      expect(result.usage["requests"]).to eq(2)
-    end
-
-    it "says nothing on stderr when every note repeats" do
-      err = StringIO.new
-      described_class.scan_sources([["a.md", text]], name: "sloplint-judge", err:, rules: [para_rule], backend: flaky(again: true))
+      result = described_class.scan_sources([["a.md", text]], name: "sloplint-judge", err:, rules: [para_rule], backend: flaky)
       expect(err.string.lines.size).to eq(1)
+      expect(result.usage["requests"]).to eq(1)
+      expect(result.notes.size).to eq(1)
     end
   end
 
@@ -597,7 +568,7 @@ RSpec.describe Sloplint::Judge::Engine do
 
     it "asks every heading once, with every heading question, and the heading, level and section as state" do
       backend = FakeBackend.new { |_s, _n, q| level(q["criteria"].size - 1) }
-      described_class.scan(doc, rules: heading_rules, backend:, strict: true)
+      described_class.scan(doc, rules: heading_rules, backend:)
       expect(backend.calls.size).to eq(3)
       state, questions = backend.calls[1]
       expect(state).to eq("register" => described_class::DEFAULT_REGISTER, "heading" => "Overview", "level" => 2, "section" => "The tool does one thing.")
@@ -606,25 +577,24 @@ RSpec.describe Sloplint::Judge::Engine do
 
     it "puts the note on the heading line and quotes the heading as written" do
       flag_overview = FakeBackend.new { |s, _n, q| s["heading"] == "Overview" ? level(0, size: q["criteria"].size) : level(q["criteria"].size - 1) }
-      notes = described_class.scan(doc, rules: [heading_rules.first], backend: flag_overview, strict: true).notes
+      notes = described_class.scan(doc, rules: [heading_rules.first], backend: flag_overview).notes
       expect(notes.map { |n| [n.rule, n.line, n.column, n.excerpt, n.category] }).to eq([[heading_rules.first.id, 3, 1, "## Overview", "heading"]])
     end
 
-    it "asks a second time on a default run, and leaves out a note the second answer does not repeat" do
+    it "asks a heading that made a note only once" do
       asks = Hash.new(0)
       flaky = FakeBackend.new do |s, _n, q|
         asks[s["heading"]] += 1
         asks[s["heading"]] == 1 && s["heading"] == "Setup" ? level(0, size: q["criteria"].size) : level(q["criteria"].size - 1)
       end
       result = described_class.scan(doc, rules: [heading_rules.first], backend: flaky)
-      expect(result.notes).to be_empty
-      expect(result.left_out).to eq(1)
-      expect(asks["Setup"]).to eq(2)
+      expect(result.notes.map(&:excerpt)).to eq(["## Setup"])
+      expect(asks["Setup"]).to eq(1)
     end
 
     it "sends a heading to no sentence or paragraph rule, and asks no heading question without a heading rule" do
       backend = FakeBackend.new
-      described_class.scan("# Title\n\nOne fact here. Two facts here. Three facts here.\n", rules: [para_rule, sent_rule], backend:, strict: true)
+      described_class.scan("# Title\n\nOne fact here. Two facts here. Three facts here.\n", rules: [para_rule, sent_rule], backend:)
       expect(backend.calls.map { |s, _| s.keys }.flatten).not_to include("heading")
     end
   end
