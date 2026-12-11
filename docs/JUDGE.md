@@ -206,7 +206,7 @@ The engine never grows a branch for a rule. If a rule needs logic, the question 
 
 ### Fixtures are recorded
 
-`examples_bad` and `examples_ok` are pins against the model, and the most likely level must land on the flagged side or off it. The spec takes the model's usual answer, two draws that agree or a third to break the tie, because a fixture the model holds at low confidence flips about one draw in a hundred and the suite has sixty of them; a fixture the model has wrong still fails.
+`examples_bad` and `examples_ok` are pins against the model, and the most likely level must land on the flagged side or off it. The spec takes the model's usual answer, two draws that agree or a third to break the tie, because a fixture the model holds at low confidence flips about one draw in a hundred, and the suite has enough fixtures that one draw each would flip some fixture in almost every live or record run; a fixture the model has wrong still fails.
 
 A plain `bundle exec rspec` replays those answers from `spec/fixtures/judge-recording.jsonl`. It makes no request and needs no key. The engine still splits the text, filters and draws as it does live; only the backend's answer comes from the file. Each line is one request of one fixture: the rule, the fixture text, a SHA-256 of the full request body the backend would send, and the answers in the order they were drawn. The digest covers the state, the model and the question with its instructions and criteria, so an edited question, a new register, a changed split or another model misses the recording, and the fixture fails with a message that says the recording is stale and how to re-record it.
 
