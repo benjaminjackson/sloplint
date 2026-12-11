@@ -16,9 +16,6 @@ require_relative "../../lib/sloplint/judge"
 # holds its answers in the order they were drawn and replay hands them out in
 # that order.
 class RecordedBackend
-  # Raised when replay has no answer for a request.
-  class Stale < StandardError; end
-
   PATH = File.expand_path("../fixtures/judge-recording.jsonl", __dir__)
 
   attr_reader :recorded
@@ -35,8 +32,6 @@ class RecordedBackend
     # The engine asks from up to eight threads at once.
     @lock = Mutex.new
   end
-
-  def name = self.class.model
 
   # The model the request names, read the way the live backend reads it,
   # without building that backend or reading its key.
@@ -56,7 +51,7 @@ class RecordedBackend
       @drawn[key] += 1
       @entries.fetch(key, [])[index]
     end
-    raise Stale, stale_message unless answer
+    raise stale_message unless answer
 
     questions.to_h do |qname, q|
       [qname, Sloplint::Judge::Answer.new(type: q["type"], probabilities: answer["probabilities"], confidence: answer["confidence"])]

@@ -114,7 +114,7 @@ RSpec.describe "Sloplint::Judge::RULES" do
 
     # Record mode keeps what this example's backend recorded.
     def keep(backend)
-      return unless backend.is_a?(RecordedBackend) && JUDGE_MODE == "record"
+      return unless JUDGE_MODE == "record"
 
       @recorded.merge!(backend.recorded)
       @usage["requests"] += backend.recorded.values.sum(&:size)
