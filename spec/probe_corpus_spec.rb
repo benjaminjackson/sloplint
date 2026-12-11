@@ -107,6 +107,24 @@ RSpec.describe ProbeCorpus do
     end
   end
 
+  describe ".last_capture" do
+    it "takes the newest 200 capture dated on or before the capture cutoff" do
+      cdx = "20230105000000 200\n20221231235959 200\n20221231120000 301\n20200101000000 200\n"
+      expect(described_class.last_capture(cdx)).to eq("20221231235959")
+    end
+
+    it "returns nil when no capture is a 200 on or before the cutoff" do
+      expect(described_class.last_capture("")).to be_nil
+      expect(described_class.last_capture("20230105000000 200\n")).to be_nil
+      expect(described_class.last_capture("20221231120000 301\n")).to be_nil
+    end
+  end
+
+  it "freezes every incident at a capture dated on or before the capture cutoff" do
+    timestamps = ProbeCorpus::INCIDENTS.map { |row| row[3] }.compact
+    expect(timestamps).to all(match(/\A\d{14}\z/).and(be <= ProbeCorpus::CAPTURE_CUTOFF))
+  end
+
   describe ".crs_version" do
     html = ->(source = nil) { [{ "format" => "PDF" }, { "format" => "HTML", "filename" => "files/x.html", "source" => source }.compact] }
 

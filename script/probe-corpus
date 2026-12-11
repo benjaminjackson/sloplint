@@ -6,12 +6,13 @@
 #   readmes    READMEs of top-starred repos across ten language groups
 #   design     Rust RFCs, Python PEPs, Kubernetes KEPs, Go proposals
 #   reference  MDN web docs and Django docs
-#   incidents  public postmortems, from the Wayback Machine snapshot nearest 2023-01-01
+#   incidents  public postmortems, from the last Wayback Machine capture on or before 2022-12-31
 #   guidance   18F guides (content, UX, methods, product, development, engineering hiring, before you ship)
 #   reports    Congressional Research Service reports, from EveryCRSReport
 #   posts      18F blog posts
 #
 #   script/probe-corpus fetch [ROOT]      build ROOT/.corpus/registers (ROOT defaults to this repo); needs git, curl, network
+#   script/probe-corpus choose-incidents  print the INCIDENTS list to freeze below, with capture timestamps (run once)
 #   script/probe-corpus RULE [RULE...]    per register: words, hits, hits per 1k words; then every hit with file:line and passage
 #
 # A judge rule (one of Sloplint::Judge::RULES) reads a fixed 25,000-word sample per register, makes paid calls,
@@ -31,6 +32,7 @@ module ProbeCorpus
   REGISTERS = %w[readmes design reference incidents guidance reports posts].freeze
   SEED = 20_221_231
   CUTOFF = "2022-12-31"
+  CAPTURE_CUTOFF = "#{CUTOFF.delete('-')}235959" # the last Wayback timestamp on CUTOFF
   JUDGE_SAMPLE_WORDS = 25_000
   SRC_CACHE = File.join(Dir.tmpdir, "sloplint-eng-src")
 
@@ -156,8 +158,8 @@ module ProbeCorpus
   # Fetch: rebuilds .corpus/registers from pinned sources, the same files every run.
   #   - git sources are pinned to the last commit on or before 2022-12-31 (PINS) and sampled with SEED;
   #   - README sources are a fixed list of repos, each pinned to a SHA;
-  #   - incident reports are a fixed URL list, fetched from the Wayback Machine snapshot nearest 2023-01-01,
-  #     so later edits to a live page do not change the corpus.
+  #   - incident reports are a fixed URL list, each fetched from a frozen Wayback Machine capture dated on or
+  #     before 2022-12-31, so later edits to a page do not change the corpus.
   # Downloads are cached under SRC_CACHE, so a second fetch reads no network.
   # ---------------------------------------------------------------------------
 
@@ -618,8 +620,9 @@ module ProbeCorpus
   end
 
   # Incidents: fixed list of public postmortems published before 2023.
-  # Fetched from the Wayback Machine snapshot nearest to 2023-01-01.
-  # Format: [source name, publication date, url, optional CSS selector]
+  # Chosen once by choose_incidents (script/probe-corpus choose-incidents) and frozen here: each row names the last
+  # Wayback Machine capture of the page dated on or before CUTOFF. Pages with no such capture are left out.
+  # Format: [source name, publication date, url, capture timestamp]
 
   INCIDENTS = [
     ["gitlab", "2017-02-10", "https://about.gitlab.com/blog/2017/02/10/postmortem-of-database-outage-of-january-31/"],
@@ -739,75 +742,18 @@ module ProbeCorpus
     buffer.clear
   end
 
-  # Picks the article body: the given selector, else the element that holds
-  # the most paragraph text directly.
-  def article_node(document, selector)
-    return document.at_css(selector) if selector && document.at_css(selector)
-
+  # Picks the article body: the element that holds the most paragraph text directly.
+  def article_node(document)
     scores = Hash.new(0)
     document.css("p").each { |paragraph| scores[paragraph.parent] += paragraph.text.length }
     best = scores.max_by { |_node, score| score }&.first
     best || document.at_css("body")
   end
 
-  # Fetches the Wayback Machine snapshot of url nearest 2023-01-01 and caches
-  # the raw HTML. Falls back to the live page if the Wayback Machine has no
-  # snapshot or refuses. Returns [html, origin] or nil.
-  def wayback_html(url)
-    cache = File.join(SRC_CACHE, "wayback", url.gsub(/[^\w.-]+/, "_"))
-    return [File.read(cache), File.read("#{cache}.origin")] if File.exist?(cache) && File.exist?("#{cache}.origin")
-    return [File.read(cache), "wayback"] if File.exist?(cache)
-
-    [["https://web.archive.org/web/20230101000000id_/#{url}", "wayback"], [url, "live"]].each do |fetch, origin|
-      html = fetch_with_backoff(fetch)
-      next unless html && html.length > 500
-
-      FileUtils.mkdir_p(File.dirname(cache))
-      File.write(cache, html)
-      File.write("#{cache}.origin", origin)
-      return [html, origin]
-    end
-    nil
-  end
-
-  # GETs url. On 429, 503 or a dropped connection, waits 2 s doubling with
-  # jitter and tries again, five tries at most. Other errors return nil at once.
-  def fetch_with_backoff(url)
-    delay = 2
-    5.times do
-      body, status = Open3.capture2("curl", "-sL", "--compressed", "--max-time", "60", "-A", "Mozilla/5.0",
-                                    "-w", "\n%{http_code}", url)
-      code = body[/\d+\z/].to_i
-      body = body.sub(/\n\d+\z/, "").force_encoding("UTF-8").scrub("")
-      return body if status.success? && code == 200
-      return nil unless [0, 429, 503].include?(code)
-
-      sleep(delay + rand)
-      delay = [delay * 2, 60].min
-    end
-    nil
-  end
-
-  # Fetches every incident page into the cache, four at a time.
-  def prefetch_incidents
-    queue = Queue.new
-    INCIDENTS.each { |row| queue << row[2] }
-    workers = Array.new(4) do
-      Thread.new do
-        while (url = (queue.pop(true) rescue nil))
-          wayback_html(url)
-        end
-      end
-    end
-    workers.each(&:join)
-  end
-
-  # Returns the cleaned article text of one incident page, or nil.
-  def incident_text(url, selector)
-    fetched = wayback_html(url) or return nil
-    html = fetched.first
+  # Returns the cleaned article text of one incident capture's HTML.
+  def incident_text(html)
     document = Nokogiri::HTML(html, nil, "UTF-8")
-    node = article_node(document, selector) or return nil
+    node = article_node(document) or return ""
     blocks = []
     buffer = []
     html_to_blocks(node, blocks, buffer)
@@ -815,19 +761,116 @@ module ProbeCorpus
     clean(blocks.join("\n\n"), :md)
   end
 
+  # The newest capture timestamp in a CDX answer (lines "<timestamp> <statuscode>") that returned 200 and is
+  # dated on or before CAPTURE_CUTOFF, or nil when there is none.
+  def last_capture(cdx_text)
+    captures = cdx_text.lines.map(&:split).select { |timestamp, code| code == "200" && timestamp <= CAPTURE_CUTOFF }
+    captures.map(&:first).max
+  end
+
+  # The URL of one frozen capture. "id_" asks for the page as archived, without the Wayback toolbar or rewritten links.
+  def capture_url(url, timestamp)
+    "https://web.archive.org/web/#{timestamp}id_/#{url}"
+  end
+
+  # The CDX query for every 200 capture of url dated on or before CUTOFF.
+  def cdx_url(url)
+    "https://web.archive.org/cdx/search/cdx?url=#{CGI.escape(url)}&to=#{CUTOFF.delete('-')}&filter=statuscode:200&fl=timestamp,statuscode"
+  end
+
+  WAYBACK_PACE = Mutex.new
+
+  # GETs url from web.archive.org, or reads it from the same raw cache as fetch_url. Returns the body on 200, nil on
+  # another status. Network requests start at least interval seconds apart, across threads; cached reads never wait.
+  # No -L, so a capture that redirects to another capture is refused rather than followed. 429 and 503 wait 2 s
+  # doubling to 60 s, five tries. A dropped connection raises at once: retrying keeps a block by the Wayback Machine going.
+  def wayback_get(url, interval:)
+    cache = File.join(SRC_CACHE, "raw", url.gsub(/[^\w.-]+/, "_"))
+    return File.binread(cache).force_encoding("UTF-8").scrub("") if File.exist?(cache)
+
+    delay = 2
+    5.times do
+      WAYBACK_PACE.synchronize do
+        wait = (@wayback_next_start || 0) - Process.clock_gettime(Process::CLOCK_MONOTONIC)
+        sleep(wait) if wait.positive?
+        @wayback_next_start = Process.clock_gettime(Process::CLOCK_MONOTONIC) + interval
+      end
+      body, status = Open3.capture2("curl", "-s", "--compressed", "--max-time", "60", "-A", "Mozilla/5.0",
+                                    "-w", "\n%{http_code}", url)
+      code = body[/\d+\z/].to_i
+      if !status.success? || code.zero?
+        raise "web.archive.org dropped the connection (curl exit #{status.exitstatus}) on #{url}. " \
+              "Wait before you run this again; downloads so far are cached."
+      end
+      if code == 200
+        body = body.sub(/\n\d+\z/, "")
+        FileUtils.mkdir_p(File.dirname(cache))
+        File.binwrite(cache, body)
+        return body.force_encoding("UTF-8").scrub("")
+      end
+      return nil unless [429, 503].include?(code)
+
+      sleep(delay + rand)
+      delay = [delay * 2, 60].min
+    end
+    nil
+  end
+
+  # Downloads every capture URL into the cache, at most four in flight and about two started a second.
+  # An error in any worker (a dropped connection) stops the whole program at once.
+  def prefetch_captures(urls)
+    queue = Queue.new
+    urls.each { |url| queue << url }
+    workers = Array.new(4) do
+      Thread.new do
+        Thread.current.report_on_exception = false
+        Thread.current.abort_on_exception = true
+        while (url = (queue.pop(true) rescue nil))
+          wayback_get(url, interval: 0.5)
+        end
+      end
+    end
+    workers.each(&:join)
+  end
+
   def build_incidents
-    prefetch_incidents
-    INCIDENTS.each do |source, date, url, selector|
-      text = incident_text(url, selector)
-      if text.nil? || word_count(text) < 300
-        warn "incident skipped (no snapshot or no body): #{url}"
+    prefetch_captures(INCIDENTS.map { |_source, _date, url, timestamp| capture_url(url, timestamp) })
+    INCIDENTS.each do |source, date, url, timestamp|
+      html = wayback_get(capture_url(url, timestamp), interval: 0.5) or raise "incident capture not downloadable: #{timestamp} #{url}"
+      text = incident_text(html)
+      if word_count(text) < 300
+        warn "incident skipped (under 300 words): #{url}"
         next
       end
 
       path = url.sub(%r{\Ahttps?://}, "").sub(%r{/\z}, "").gsub(/[^\w.-]+/, "_")
-      origin = wayback_html(url)[1]
-      write_doc("incidents", source, path, "#{url} (published #{date}; #{origin})", text)
+      write_doc("incidents", source, path, "#{url} (published #{date}; wayback #{timestamp})", text)
     end
+  end
+
+  # Asks CDX for the last capture of each INCIDENTS url on or before CUTOFF, one request at a time, 5 s apart,
+  # downloads each chosen capture, and prints the INCIDENTS list to paste above. Rows with no capture or under
+  # 300 words become comment lines. Run once; a rerun reads what is already cached and asks only for the rest.
+  def choose_incidents
+    chosen = INCIDENTS.map do |source, date, url|
+      cdx = wayback_get(cdx_url(url), interval: 5) or raise "CDX refused the query for #{url}"
+      [source, date, url, last_capture(cdx)]
+    end
+    prefetch_captures(chosen.filter_map { |_source, _date, url, timestamp| capture_url(url, timestamp) if timestamp })
+    total = 0
+    chosen.each do |source, date, url, timestamp|
+      next puts("    # no capture on or before #{CUTOFF}: #{url}") unless timestamp
+
+      html = wayback_get(capture_url(url, timestamp), interval: 0.5)
+      next puts("    # capture not downloadable at #{timestamp}: #{url}") unless html
+
+      words = word_count(incident_text(html))
+      next puts("    # under 300 words at #{timestamp}: #{url}") if words < 300
+
+      puts %(    ["#{source}", "#{date}", "#{url}", "#{timestamp}"],)
+      total += words
+    end
+    puts "# incidents total: #{total} words"
   end
 
   # Reports: Congressional Research Service reports from EveryCRSReport, one version each.
@@ -951,7 +994,7 @@ module ProbeCorpus
     lines << ""
     lines << "Date cutoff: text written on or before #{CUTOFF}."
     lines << "  Git sources: last commit on or before #{CUTOFF} (SHAs in MANIFEST.tsv)."
-    lines << "  Incidents: reports published before 2023, fetched from the Wayback Machine snapshot nearest 2023-01-01."
+    lines << "  Incidents: reports published before 2023, from the last Wayback Machine capture on or before #{CUTOFF} (timestamp in MANIFEST.tsv)."
     lines << "  Reports: the newest version of each CRS report dated on or before #{CUTOFF} (version date in MANIFEST.tsv)."
     lines << ""
     lines << "Totals (files, words after cleaning, wc -w style):"
@@ -967,8 +1010,7 @@ module ProbeCorpus
     lines << "    filled in star order to about #{README_TARGET_PER_LANGUAGE} words each, never past #{README_CAP_PER_LANGUAGE}. READMEs under 150 words are skipped."
     lines << "  - Cleaning drops code (fenced, indented, lines that read as code), tables, HTML, front matter, RST directives"
     lines << "    (prose admonitions keep their text), badges, images, link definitions and URL-only lines. Link text is kept."
-    lines << "  - Incident pages with no usable Wayback snapshot fall back to the live page; MANIFEST.tsv marks each 'wayback' or 'live'."
-    lines << "    Live pages can change, so only those files may differ on a fresh machine. Pages that gave under 300 words are skipped."
+    lines << "  - Incident pages with no Wayback capture on or before #{CUTOFF}, or under 300 words at that capture, are left out."
     lines << "  - Incident pages: article body only (navigation, footers, comments, share widgets, tables and code dropped)."
     lines << "  - guidance/: every page of #{MIN_WORDS}..#{MAX_WORDS} words from seven 18F guide repos (content, UX, methods, product,"
     lines << "    development, engineering hiring, before you ship), as they stood before the 2023 move into 18F/guides."
@@ -1029,6 +1071,11 @@ if $PROGRAM_NAME == __FILE__
   if ARGV.first == "choose-crs"
     ProbeCorpus.load_nokogiri
     ProbeCorpus.choose_crs
+    exit
+  end
+  if ARGV.first == "choose-incidents"
+    ProbeCorpus.load_nokogiri
+    ProbeCorpus.choose_incidents
     exit
   end
   begin
