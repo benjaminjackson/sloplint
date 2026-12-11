@@ -83,9 +83,10 @@ narrowing that clears RAID still needs a read against the engineering register.
 Its model side is 2023 text (gpt4, llama-chat, mistral-chat), so RAID is the
 floor for false positives and no evidence about what current models write.
 
-That read is `.corpus/eng`, the corpus for the fair-hit gate. Four registers of
-about 100k words each — READMEs, design docs, reference docs, incident reports —
-all written before 2023, code removed. `script/probe-eng fetch` builds it from
+That read is `.corpus/eng`, the corpus for the fair-hit gate. Seven registers of
+about 100k words each — READMEs, design docs, reference docs, incident reports,
+guidance (18F guides), reports (Congressional Research Service) and blog posts
+(18F) — all written before 2023, code removed. `script/probe-eng fetch` builds it from
 pinned sources, and `script/probe-eng RULE` prints hits per thousand words per
 register, then every hit with its file, line and passage. Reuse it rather than
 building another. A judge rule reads a fixed 25,000-word sample per register,

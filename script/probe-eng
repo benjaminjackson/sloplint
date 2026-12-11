@@ -2,11 +2,14 @@
 # frozen_string_literal: true
 
 # Probe rules against the engineering corpus: the register an agent runs sloplint on, and the corpus for reading hits.
-# Four registers of about 100k prose words each, all written on or before 2022-12-31, code removed:
+# Seven registers of about 100k prose words each, all written on or before 2022-12-31, code removed:
 #   readmes    READMEs of top-starred repos across ten language groups
 #   design     Rust RFCs, Python PEPs, Kubernetes KEPs, Go proposals
 #   reference  MDN web docs and Django docs
 #   incidents  public postmortems, from the Wayback Machine snapshot nearest 2023-01-01
+#   guidance   18F guides (content, UX, methods, product, development, engineering hiring, before you ship)
+#   reports    Congressional Research Service reports, from EveryCRSReport
+#   posts      18F blog posts
 #
 #   script/probe-eng fetch [ROOT]      build ROOT/.corpus/eng (ROOT defaults to this repo); needs git, curl, network
 #   script/probe-eng RULE [RULE...]    per register: words, hits, hits per 1k words; then every hit with file:line and passage
@@ -25,7 +28,7 @@ module ProbeEng
   module_function
 
   DIR = File.expand_path("../.corpus/eng", __dir__)
-  REGISTERS = %w[readmes design reference incidents].freeze
+  REGISTERS = %w[readmes design reference incidents guidance reports posts].freeze
   SEED = 20_221_231
   CUTOFF = "2022-12-31"
   JUDGE_SAMPLE_WORDS = 25_000
@@ -38,6 +41,14 @@ module ProbeEng
     "golang/proposal" => "caeb2a69bc69c5c00e74fd398d29ecf8a80ba41a",
     "mdn/content" => "0f668c21e17896fe1f4ed4363a5f9606df36d46f",
     "django/django" => "c179ad9fe7e82dcb80261aa016f2fe18c8fcc181",
+    "18F/18f.gsa.gov" => "1af2cba212d999a8fcb77f155f7b1ecb173cebe9",
+    "18F/content-guide" => "28dd009a07bcd01ccc29373bcb694e9c1ef0db2f",
+    "18F/ux-guide" => "1cb58dffc3e8fbfe289f80b7c1f8d68f3ae41dce",
+    "18F/methods" => "8a19a8d1202df457b8d44f12c40350aabb1d6281",
+    "18F/product-guide" => "917b73e4f0f9d4db330a699741bcd9e1bd86f9fd",
+    "18F/development-guide" => "72631fe2de381436d912bc89c9bf16d3ea0ebe5c",
+    "18F/eng-hiring" => "b648cacebb09d999f2e24689c9eb354a3354cde8",
+    "18F/before-you-ship" => "152e0332cab3b0f6d76d1c4bddebfd02c46f3ff2",
   }.freeze
 
   # ---------------------------------------------------------------------------
@@ -345,11 +356,12 @@ module ProbeEng
     text
   end
 
-  # Full cleaning pipeline. format is :md, :rst, :pep or :mdn.
+  # Full cleaning pipeline. format is :md, :rst, :pep, :mdn or :jekyll (Markdown with Liquid tags).
   def clean(text, format)
     text = text.encode("UTF-8", invalid: :replace, undef: :replace).gsub("\r\n", "\n")
     text = drop_front_matter(text, format)
     text = strip_kumascript(text) if format == :mdn
+    text = text.gsub(/\{%.*?%\}/m, "").gsub(/\{\{.*?\}\}/m, "") if format == :jekyll # Liquid tags and outputs
     text = text.gsub(/```([^\n]+?)```/, '`\\1`') # ```inline``` spans written with triple backticks
     lines = text.split("\n", -1)
     lines = drop_fences(lines)
@@ -401,6 +413,18 @@ module ProbeEng
     File.write(stamp, sha)
     dir
   end
+
+  # Guidance: the 18F guides as they stood before the 2023 move into 18F/guides, each pinned in PINS.
+  # Format: [repo, glob of its content pages]
+  GUIDES = [
+    ["18F/content-guide", "_pages/**/*.md"],
+    ["18F/ux-guide", "_pages/**/*.md"],
+    ["18F/methods", "_methods/**/*.md"],
+    ["18F/product-guide", "_pages/**/*.md"],
+    ["18F/development-guide", "_pages/**/*.md"],
+    ["18F/eng-hiring", "_guide/**/*.md"],
+    ["18F/before-you-ship", "_pages/**/*.md"],
+  ].freeze
 
   def output_name(source, path)
     "#{source}__#{path.tr('/', '_').sub(/\.(md|txt|rst)\z/, '')}.md"
@@ -556,15 +580,18 @@ module ProbeEng
   README_CAP_PER_LANGUAGE = 15_000
 
   # GETs url, or reads it from SRC_CACHE when an earlier fetch saved it. Returns nil on failure.
+  # Both paths return the same scrubbed UTF-8, so a first run and a cached run give the same bytes.
+  # Sleeps half a second after each network request (not after a cache read) to stay near two requests a second.
   def fetch_url(url)
     cache = File.join(SRC_CACHE, "raw", url.gsub(/[^\w.-]+/, "_"))
-    return File.read(cache) if File.exist?(cache)
+    return File.binread(cache).force_encoding("UTF-8").scrub("") if File.exist?(cache)
 
     output, status = Open3.capture2("curl", "-sfL", "--compressed", "--retry", "3", "--max-time", "60", "-A", "Mozilla/5.0", url)
+    sleep(0.5)
     return nil unless status.success?
 
     FileUtils.mkdir_p(File.dirname(cache))
-    File.write(cache, output)
+    File.binwrite(cache, output)
     output.force_encoding("UTF-8").scrub("")
   end
 
@@ -792,6 +819,109 @@ module ProbeEng
     end
   end
 
+  # Reports: Congressional Research Service reports from EveryCRSReport, one version each.
+  # Chosen once by choose_crs (script/probe-eng choose-crs) and frozen here, so a fetch downloads only these files:
+  # report numbers from reports.csv in the order of SHA-256 of "SEED:number"; for each, the newest version dated on
+  # or before CUTOFF that has HTML written as HTML (not converted from the PDF, which loses the headings); kept if
+  # MIN_WORDS..MAX_WORDS after cleaning; stopped at REPORTS_TARGET words.
+  # Format: [report number, version date, HTML file path on everycrsreport.com]
+  CRS = [
+    ["R44884", "2017-07-03", "files/20170703_R44884_5507528194357d239b3f074e1794a9c006438ca8.html"],
+    ["R44220", "2015-10-08", "files/20151008_R44220_ffad2363208060013163201cb93410aa48681b5b.html"],
+    ["RS21961", "2010-09-21", "files/20100921_RS21961_d21173a5d650d9efedba38fbcf9e61a3724a2bac.html"],
+    ["R41811", "2015-10-29", "files/20151029_R41811_c4e0156e91e446b9b82b77b2d135a649b10ea917.html"],
+    ["R44819", "2017-04-14", "files/20170414_R44819_a3e18789f82a6306053f71b975e2c12702fbe701.html"],
+    ["RL32858", "2005-04-13", "files/20050413_RL32858_58e35299f55785bab2b06284ffad12cad8fccc48.html"],
+    ["R41643", "2012-06-15", "files/20120615_R41643_a26bc5bdaff27a8aca533e1113301d41492ab105.html"],
+    ["R42342", "2012-02-06", "files/20120206_R42342_24e05a9e8d4cd5574ef24d125f1e24ab16dfdb55.html"],
+    ["RL32834", "2005-09-26", "files/20050926_RL32834_5599d688c15851d48edf93ef6a4a1f3f06102659.html"],
+    ["R40826", "2014-08-26", "files/20140826_R40826_6b8f5966370b97717f421d9e61d39c5368beea16.html"],
+    ["IN10841", "2017-12-15", "files/20171215_IN10841_f9f92a42305bed7e94b14e7cc43650f63db90df2.html"],
+    ["R44212", "2016-03-11", "files/20160311_R44212_14e67a65e272fcb9d94a2c835ce2c75d8f681f55.html"],
+    ["R41127", "2010-04-14", "files/20100414_R41127_35190ddf0bb40a5c73bb4404d207fdfa969b0ad8.html"],
+    ["RL30886", "2001-03-30", "files/20010330_RL30886_e90d9fd9a97ad62e0b501c736124df6b4ba64a81.html"],
+    ["R43119", "2014-06-24", "files/20140624_R43119_ec9953cfb14ed9b06a801f5d7bdcf107c36da0fe.html"],
+    ["R43601", "2014-06-17", "files/20140617_R43601_220b947ab93f0fb7d043fe83d044a768bd0f1471.html"],
+    ["R44061", "2016-01-20", "files/20160120_R44061_39682d9ff44440379af669a9fc24ee54b5c00619.html"],
+    ["R43936", "2016-12-16", "files/20161216_R43936_a171e81ae6b3a33b35a236fee5ed33509327a52d.html"],
+    ["R41539", "2010-12-20", "files/20101220_R41539_eb9d1b53e2b0f9ffa43d21696c38f4df8389a946.html"],
+    ["RS21168", "2019-06-26", "files/20190626_RS21168_64501874b64074e9ebf86ca932ac39d5704da42f.html"],
+    ["R44411", "2016-03-09", "files/20160309_R44411_b10cb1ff6488149a300fb4bd322c16157e861ce9.html"],
+    ["RL32953", "2005-07-18", "files/20050718_RL32953_abc02c4e244923f4a1b05ad577bf01e1f8684743.html"],
+    ["IN10918", "2018-08-01", "files/20180801_IN10918_ac190823f77a01384a60809af4363ff71ef37d5a.html"],
+    ["IN11084", "2019-03-26", "files/20190326_IN11084_4f122b2fba34b7eb2f443fe3741629c51a1d990a.html"],
+    ["RS22535", "2007-11-26", "files/20071126_RS22535_34bd5531d59787c8f8f4d47314abe631f397a434.html"],
+    ["IN10315", "2016-09-19", "files/20160919_IN10315_1fb0a966c4f44ef4ecc51ec5d8f873bcf6d6a4f8.html"],
+    ["R41103", "2015-05-04", "files/20150504_R41103_a32f3ae3bd15c589f6e718890e9320319df32c1b.html"],
+  ].freeze
+
+  CRS_SITE = "https://www.everycrsreport.com"
+  REPORTS_TARGET = 100_000
+
+  # The newest version of one parsed report JSON dated on or before CUTOFF with HTML made as HTML, as
+  # [date, file path], or nil when there is none. HTML that EveryCRSReport made from the PDF says "source": "pymupdf".
+  def crs_version(report)
+    report.fetch("versions").select { |version| version["date"].to_s <= CUTOFF }.sort_by { |version| version["date"] }.reverse_each do |version|
+      html = version.fetch("formats", []).find { |format| format["format"] == "HTML" && format["source"].nil? }
+      return [version["date"], html["filename"]] if html
+    end
+    nil
+  end
+
+  # The cleaned prose of one CRS HTML file: tables (which hold the footnotes too), footnote markers, contents lists
+  # (lists whose every link points inside the page) and the headings left empty by those removals are dropped;
+  # other headings are kept as # lines.
+  def crs_text(html)
+    document = Nokogiri::HTML(html, nil, "UTF-8")
+    document.css("sup, table").each(&:remove)
+    document.css("ul, ol").each do |list|
+      links = list.css("a")
+      list.remove if links.any? && links.all? { |link| link["href"].to_s.start_with?("#") }
+    end
+    document.css("h1, h2, h3, h4").each do |heading|
+      heading.remove if heading.text.strip =~ /\A(contents|figures|tables|footnotes)\z/i
+    end
+    blocks = []
+    buffer = []
+    html_to_blocks(document.at_css("body"), blocks, buffer)
+    flush(buffer, blocks)
+    clean(strip_redactions(blocks.join("\n\n")), :md)
+  end
+
+  # Removes EveryCRSReport's redaction placeholders ("[author name scrubbed]", "[email address scrubbed]") and the
+  # empty parentheses a pair of them leaves behind. They are not CRS prose.
+  def strip_redactions(text)
+    text.gsub(/ ?\[[^\]\n]*\bscrubbed\]/, "").gsub(/ ?\(,?\)/, "")
+  end
+
+  # Walks reports.csv in seeded order and prints the CRS list to paste above. Run once; reads JSON one at a time.
+  def choose_crs
+    require "digest"
+    require "json"
+    # Each row starts "number,reports/number.json,"; matching that skips the header and any title that spans lines.
+    numbers = fetch_url("#{CRS_SITE}/reports.csv").scan(%r{^([^,"\n]+),reports/\1\.json,}).flatten.uniq
+    total = 0
+    numbers.sort_by { |number| Digest::SHA256.hexdigest("#{SEED}:#{number}") }.each do |number|
+      break if total >= REPORTS_TARGET
+
+      json = fetch_url("#{CRS_SITE}/reports/#{number}.json") or next
+      (date, path = crs_version(JSON.parse(json))) or next # parentheses: a bare multiple assignment cannot take "or"
+      html = fetch_url("#{CRS_SITE}/#{path}") or next
+      words = word_count(crs_text(html))
+      next if words < MIN_WORDS || words > MAX_WORDS
+
+      puts %(    ["#{number}", "#{date}", "#{path}"],)
+      total += words
+    end
+  end
+
+  def build_reports
+    CRS.each do |number, date, path|
+      html = fetch_url("#{CRS_SITE}/#{path}") or raise "CRS file not downloadable: #{path}"
+      write_doc("reports", "crs", number, "everycrsreport:#{number} version #{date}", crs_text(html))
+    end
+  end
+
   # Nokogiri is needed only to read incident pages, so it is installed here, through bundler/inline,
   # and never becomes a dependency of the gem or a line in the Gemfile.
   def load_nokogiri
@@ -811,6 +941,7 @@ module ProbeEng
     lines << "Date cutoff: text written on or before #{CUTOFF}."
     lines << "  Git sources: last commit on or before #{CUTOFF} (SHAs in MANIFEST.tsv)."
     lines << "  Incidents: reports published before 2023, fetched from the Wayback Machine snapshot nearest 2023-01-01."
+    lines << "  Reports: the newest version of each CRS report dated on or before #{CUTOFF} (version date in MANIFEST.tsv)."
     lines << ""
     lines << "Totals (files, words after cleaning, wc -w style):"
     totals.sort.each { |register, (files, words)| lines << format("  %-10s %4d files %8d words", register, files, words) }
@@ -828,10 +959,18 @@ module ProbeEng
     lines << "  - Incident pages with no usable Wayback snapshot fall back to the live page; MANIFEST.tsv marks each 'wayback' or 'live'."
     lines << "    Live pages can change, so only those files may differ on a fresh machine. Pages that gave under 300 words are skipped."
     lines << "  - Incident pages: article body only (navigation, footers, comments, share widgets, tables and code dropped)."
+    lines << "  - guidance/: every page of #{MIN_WORDS}..#{MAX_WORDS} words from seven 18F guide repos (content, UX, methods, product,"
+    lines << "    development, engineering hiring, before you ship), as they stood before the 2023 move into 18F/guides."
+    lines << "    Liquid tags are dropped. LICENSE.md at each pinned commit: US government work in the public domain, plus CC0 1.0."
+    lines << "  - posts/: 18F blog _posts/*.md drawn at random with seed #{SEED} to about 100k words. LICENSE.md at the pin:"
+    lines << "    post text is US government work in the public domain plus CC0; the site's style files and some images are not."
+    lines << "  - reports/: Congressional Research Service reports from EveryCRSReport, a fixed list in script/probe-eng (CRS)."
+    lines << "    Only HTML that CRS published as HTML is used, not HTML made from the PDF. Tables, footnotes and contents dropped."
+    lines << "    CRS reports are US government work, but some quote third-party material; quote only text CRS wrote."
     File.write(File.join(@out, "README.txt"), lines.join("\n") + "\n")
   end
 
-  # Rebuilds root/.corpus/eng: clears the four registers, writes every document, MANIFEST.tsv and README.txt.
+  # Rebuilds root/.corpus/eng: clears the registers, writes every document, MANIFEST.tsv and README.txt.
   def fetch(root = File.expand_path("..", __dir__))
     load_nokogiri
     @out = File.join(root, ".corpus", "eng")
@@ -854,6 +993,13 @@ module ProbeEng
                 glob: "files/en-us/web/**/index.md", format: :mdn, target: 50_000)
     sample_repo(register: "reference", source: "django", repo: "django/django", patterns: ["/docs/"],
                 glob: "docs/{ref,topics,howto}/**/*.txt", format: :rst, target: 50_000)
+    GUIDES.each do |repo, glob|
+      sample_repo(register: "guidance", source: repo.sub("18F/", "18f-"), repo:, patterns: ["/#{glob.split('/').first}/", "/LICENSE.md"],
+                  glob:, format: :jekyll, target: Float::INFINITY) # every page in MIN_WORDS..MAX_WORDS
+    end
+    sample_repo(register: "posts", source: "18f-blog", repo: "18F/18f.gsa.gov", patterns: ["/_posts/", "/LICENSE.md"],
+                glob: "_posts/*.md", format: :jekyll, target: 100_000)
+    build_reports
     build_readmes
     build_incidents
 
@@ -867,6 +1013,11 @@ end
 if $PROGRAM_NAME == __FILE__
   if ARGV.first == "fetch"
     ProbeEng.fetch(*ARGV.drop(1).map { |root| File.expand_path(root) })
+    exit
+  end
+  if ARGV.first == "choose-crs"
+    ProbeEng.load_nokogiri
+    ProbeEng.choose_crs
     exit
   end
   begin
