@@ -47,6 +47,12 @@ RSpec.describe ProbeCorpus do
     end
   end
 
+  it "shows where each source line ends in a hit's passage" do
+    lines = ["Install the gem.\n", "- Run the linter.\n", "- Read the report.\n"]
+    expect(described_class.passage(lines, 2)).to eq("Install the gem. ⏎ - Run the linter. ⏎ - Read the report.")
+    expect(described_class.passage(["\n", "Alone.\n", "\n"], 2)).to eq("Alone.")
+  end
+
   it "keeps Markdown headings, including ones with numbers, colons and dates, when it cleans" do
     text = "## Phase 1: Discovery (Jan - Mar 2024)\n\nThe team interviews users and writes up what it learns.\n"
     expect(described_class.clean(text, :md)).to start_with("## Phase 1: Discovery (Jan - Mar 2024)\n")

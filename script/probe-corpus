@@ -141,10 +141,15 @@ module ProbeCorpus
     out.puts
   end
 
-  # The source line of a hit and its neighbours, squeezed to one paragraph of plain text.
+  # Marks where one source line ends in a passage: visible, not Markdown or prose punctuation, and absent from the corpus.
+  LINE_BREAK = " ⏎ "
+
+  # The source line of a hit and its neighbours as plain text, one source line per segment, joined by LINE_BREAK.
+  # Blank neighbours are dropped, and a separator cut in half by the 700-character limit is trimmed off the end.
   def passage(lines, line_number)
     index = line_number - 1
-    lines[[index - 1, 0].max..index + 1].join(" ").gsub(/\s+/, " ").strip[0, 700]
+    segments = lines[[index - 1, 0].max..index + 1].map { |line| line.gsub(/\s+/, " ").strip }.reject(&:empty?)
+    segments.join(LINE_BREAK)[0, 700].rstrip.delete_suffix(LINE_BREAK.rstrip)
   end
 
   # ---------------------------------------------------------------------------
