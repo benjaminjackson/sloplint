@@ -303,10 +303,12 @@ same shape often enough that an agent should read the rationale first, `low`
 when the pattern cannot separate the tell from the ordinary use at all. The
 `low` rules are the ones that stay out of the default run; `--strict`,
 or naming one by its own id, turns them on. A rule is on by default when
-more than half of the hits read in the engineering register (READMEs, design
-documents, incident reports, reference documentation) are fair, meaning a
-reader would cut or rewrite the flagged text, whoever wrote it. Fewer than five
-hits read is too few to decide, and the rule stays as it is. A rule's entry
+its default-mode output in the engineering register (READMEs, design
+documents, incident reports, reference documentation) is worth reading: either
+most of what it flags is something a reader would cut or rewrite, whoever wrote
+it, or it misfires rarely and what it catches is grating enough that a
+dismissed flag costs less than a miss. A rule let in on the second condition
+words its note as a question, not a verdict. A rule's entry
 records how many hits were read and how many were fair. The catalog below tags
 each rule's confidence, not its severity.
 
