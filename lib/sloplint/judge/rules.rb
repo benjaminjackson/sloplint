@@ -484,7 +484,7 @@ module Sloplint
               "examples" => ["The retry policy is cited in every review and enforced in none.", "The backup job is always scheduled and never restored from.", "Every team has a dashboard and nobody has an alert."] },
             { "what" => "The pair compares one thing across cases the reader needs to tell apart: the same action in two places, at two times, for two groups, or before and after a change. The opposite words carry a real difference in the facts.",
               "examples" => ["The job runs every night in staging and never in production.", "The old parser always trimmed whitespace and the new one never does.", "The banner shows for every admin and for no other user."] },
-            { "what" => "The sentence has no all-word set against its negation: it has one quantifier or none, or it contrasts two things without opposite words.",
+            { "what" => "The sentence has no all-word set against its negation: it has one quantifier or none, or it contrasts two things without opposite words. Or the sentence reports, in the past tense, words that a named or described person already said, quoted or in reported speech (she said, he told them), even when those words set an all-word against its negation: the mirror is a fact about what they said. A line in quotation marks that the document writes for someone to say or print later, a tagline, a slogan, a sign or a script line, is the writer's own mirror: judge that quoted line as if it stood alone.",
               "examples" => ["Nobody has documented the retry logic.", "The service restarts every night.", "Reads are fast, but writes can block."] }
           ]
         },
@@ -493,14 +493,17 @@ module Sloplint
         suggestion: "If so, state each claim on its own, or keep only the one that matters.",
         examples_bad: [
           "The naming convention is followed in every service and written down in none.",
-          "The feature flag is respected by every client and owned by no one."
+          "The feature flag is respected by every client and owned by no one.",
+          'Open the keynote with this line: "Every service has an owner and no service has a runbook."'
         ],
         examples_ok: [
           "The migration runs nightly in staging and never in production.",
           "Reads return in two milliseconds; writes can block for a full second.",
-          "Nobody wrote the naming convention down."
+          "Nobody wrote the naming convention down.",
+          'One reviewer put it this way: "a flaky test is a tax on every merge, and nobody pays it on purpose."',
+          "The vendor engineer told us that every team ships a dashboard and nobody reads one."
         ],
-        rationale: "Setting everywhere against nowhere, or always against never, makes two unrelated facts sound like one finding. The reader learns nothing from the mirror: 'identical everywhere it runs and documented nowhere' says what 'identical, but not documented' says. Opposites that compare one thing in two cases, a job that runs in staging and not in production, carry the contrast in the facts and are fine. A sentence with no all-word set against its negation gets its own answer, so a plain contrast is not read as a mirror. corrective-contrast flags a contrast whose denied half denies nothing a reader held; this is the case where two claims are set against each other by opposite words."
+        rationale: "Setting everywhere against nowhere, or always against never, makes two unrelated facts sound like one finding. The reader learns nothing from the mirror: 'identical everywhere it runs and documented nowhere' says what 'identical, but not documented' says. Opposites that compare one thing in two cases, a job that runs in staging and not in production, carry the contrast in the facts and are fine. A sentence with no all-word set against its negation gets its own answer, so a plain contrast is not read as a mirror. A mirror inside quoted or reported speech belongs to the speaker and passes; a tagline or script line the document writes is the writer's and still flags. corrective-contrast flags a contrast whose denied half denies nothing a reader held; this is the case where two claims are set against each other by opposite words."
       ),
       Rule.new(
         id: "positive-form", category: "sentence", unit: :sentence, severity: "info", confidence: "medium",
