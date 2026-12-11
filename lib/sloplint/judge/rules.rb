@@ -574,6 +574,34 @@ module Sloplint
         rationale: "The engine, where you stood when the old scheduler went away, this entire writeup: each makes the reader map a pointer back to a name the writer had and did not write. Naming the thing costs a word or two and saves the reader the lookup. A position word the reader resolves at once (the former and the latter after two things just named, step 4, Q3) is not that, and a pronoun pointing at something just named is ordinary grammar; both pass. The-x-is-not-the-x catches the repeated-noun case; this is the general one."
       ),
       Rule.new(
+        id: "made-up-term", category: "sentence", unit: :sentence, severity: "info", confidence: "low",
+        question: {
+          "type" => "score",
+          "instructions" => "Does `target` refer to a thing, a step or a check by a phrase the writer made up, one that %{register} would neither say in ordinary English nor recognize as a term used in their field, so they have to guess what it means?",
+          "criteria" => [
+            { "what" => "Uses a made-up phrase as if it were a name: a short noun phrase standing for a particular thing, step, check or group in this text, which a person in the field would not say for it, which is not a proper name or identifier, and which neither `target`, its paragraph nor the earlier text defines. The reader cannot look it up and has to guess which thing it means. One such phrase is enough.",
+              "examples" => ["After the late sweep, the importer moves its rows into the clean ledger.", "The parser runs field guarding on every payload before it reaches the queue."] },
+            { "what" => "Calls things by ordinary English a person would say (the nightly job, the login page); by a term people in the field use, even a specialized one a general reader would have to look up (race condition, connection pool, cold start, smoke test); by a proper name or identifier (a service, product, flag, file, command), in code or not; or by a term defined in `target`, its paragraph or the earlier text, such as 'we call X the Y' or 'X, the step that does Y'. A sentence with no such phrase passes.",
+              "examples" => ["The nightly job retries each failed upload twice.", "A race condition in the session store logged two users in as each other.", "If the connection pool runs dry, lower `max_inflight` in pgbouncer.ini.", "We call a node that has missed three heartbeats a stale node, and the balancer skips stale nodes."] }
+          ]
+        },
+        flag: { level: 0 },
+        message: "Sentence names something with a phrase the reader cannot look up.",
+        suggestion: "Say what it is in plain words, use the field's term, or define the phrase where it first appears.",
+        examples_bad: [
+          "Before the release goes out, the build runs the shape pass over every config file.",
+          "Orders that fail the price agreement step go back to the seller with no reason given."
+        ],
+        examples_ok: [
+          "Messages that fail five times go to the dead letter queue, and the on-call engineer drains it each morning.",
+          "In this doc a quiet replica means one that has served no reads for an hour, and the reaper drops quiet replicas nightly.",
+          "Set `--skip-verify` only on the staging runner.",
+          "The nightly backup finished late because the disk was full.",
+          "A canary release keeps the blast radius of a bad build to one percent of traffic."
+        ],
+        rationale: "A made-up label reads like a name, but it is the only name the reader gets: nobody in the field says it and it cannot be looked up, so the reader has to guess which thing it means. name-the-thing flags a stand-in for a name that exists; this flags a phrase standing where no name was given. phrase-echo flags a phrase repeated; one use is enough here. A term of art, however specialized, a proper name or identifier, and a term the text defines before or where it uses it all pass. A term defined outside the text the model sees, in another document or far earlier, can still flag."
+      ),
+      Rule.new(
         id: "maxim", category: "sentence", unit: :sentence, severity: "info", confidence: "medium",
         question: {
           "type" => "score",
