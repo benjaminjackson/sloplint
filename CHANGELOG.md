@@ -7,6 +7,10 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### [Unreleased]
 
+- `corrective-contrast` now runs by default, at `medium` confidence, with a
+  question that names the contrast frames, and a note that asks whether a
+  reader believed the denied half. In a default run over 101,000 words of
+  engineering prose, 6 of its 8 hits were fair.
 - `padded-series` now runs by default, at `medium` confidence. Its question
   asks first whether the sentence has a series, and gives "no series" its
   own level. The triage question now looks for it

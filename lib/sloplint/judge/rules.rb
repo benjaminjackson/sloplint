@@ -417,10 +417,10 @@ module Sloplint
         rationale: "A sentence that says a thing is crucial, vital or central and gives nothing to weigh asks the reader to take the stakes on trust. The sentence after it counts: a design document often states the stakes in one sentence and the reason in the next, and the model sees the paragraph. Human prose in these registers states the consequence and lets it carry the weight. ends-on-verdict flags a sentence that ends on a judgment of the fact it just stated; this is the importance claim, wherever it sits and whether or not a fact follows. Two levels."
       ),
       Rule.new(
-        id: "corrective-contrast", category: "sentence", unit: :sentence, severity: "info", confidence: "low",
+        id: "corrective-contrast", category: "sentence", unit: :sentence, severity: "info", confidence: "medium",
         question: {
           "type" => "score",
-          "instructions" => "Does `target` deny or set aside one thing to assert another, and if so, is the denied half a correction %{register} needs, or a straw position set up so the other half sounds like a correction?",
+          "instructions" => "Is `target` built as a contrast (not A but B, not just A, not only A but also B, less A than B, A rather than B) whose denied half denies nothing %{register} held, so it only sets up the other half?",
           "criteria" => [
             { "what" => "A straw contrast. The denied half is a position the reader was never shown to hold, often a broad framing (about A, just A, only A), and it is there so the other half sounds like a correction: not A but B, isn't A, it's B, not just A, it is B, not only A but also B, or a point granted and then taken back. Drop the denied half and the reader loses nothing.",
               "examples" => ["The new dashboard isn't about charts, it's about clarity.", "The rewrite will not only shorten the build but also lift the mood of the whole team.", "This migration is not about the database, it is about how we work."] },
@@ -429,8 +429,8 @@ module Sloplint
           ]
         },
         flag: { level: 0 },
-        message: "Denies something no reader assumed, to set up the claim.",
-        suggestion: "State the claim on its own and drop the half that only sets it up.",
+        message: "Did a reader believe the half this denies?",
+        suggestion: "If nobody held it, state the claim on its own and drop the denied half.",
         examples_bad: [
           "Our onboarding is not just a checklist, it is a welcome to every engineer who joins.",
           "The new pipeline is not about speed, it is about confidence."
