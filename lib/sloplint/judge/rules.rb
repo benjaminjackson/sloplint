@@ -269,6 +269,37 @@ module Sloplint
         rationale: "A sentence that defines a term the reader owns is written for a reader who is not there. Model prose explains; human prose in these registers assumes. The same goes for reading a reader's own past back to them: a fact is not news just because it is specific, if the reader is the one who lived it."
       ),
       Rule.new(
+        id: "self-credit", category: "sentence", unit: :sentence, severity: "info", confidence: "medium",
+        question: {
+          "type" => "score",
+          "instructions" => "Does `target` tell %{register} something about the subject, or does it credit this document or its writer with a stance or a virtue?",
+          "criteria" => [
+            { "what" => "The sentence is about this document or its writer, and what it says is a stance or a virtue the reader cannot check against anything: how fair, careful, candid or modest the writing is, that it withholds a verdict or hands the verdict over, that it stays out of an argument. Delete it and the reader has lost no fact about the subject. Its subject may be the document, the writer, we, or a passive that names no one.",
+              "examples" => ["The figures here are set out without spin.", "We have kept our own opinion out of this account."] },
+            { "what" => "The sentence tells the reader something about the subject: a fact, a number, a decision, a finding, a limit of the evidence, or an absence stated as a finding. A sentence whose subject is a document is on this side when it says what that document contains, covers or leaves out, or where the reader should look instead, and when the document is itself the subject matter: another report, a contract, a rule in a style guide. A sentence that only says what this document covers, crediting it with nothing, is a signpost, not a stance, and is on this side.",
+              "examples" => ["No one counted the calls the old line dropped.", "This brief covers federal grants only; tribal programs are in a companion brief.", "The county's style guide asks for dates written as day, month, year.", "The next section lists the costs by year."] }
+          ]
+        },
+        flag: { level: 0 },
+        message: "Credits the document with a stance instead of saying something about the subject.",
+        suggestion: "Cut it. If it marks where the evidence stops, say what was not measured or where the reader can look.",
+        examples_bad: [
+          "We stop short of saying whether the tool raised the scores.",
+          "This review is careful to give both vendors a fair hearing.",
+          "No verdict on the merger is offered here; that call belongs to the committee.",
+          "The clinic saw 410 patients in March, up from 260 in January. Wait times fell from five weeks to three. The note reports these numbers plainly and makes no claim beyond them."
+        ],
+        examples_ok: [
+          "This brief covers the county's own clinics only; the two charity clinics report separately in their annual review.",
+          "Nobody recorded how many families were turned away before the second site opened.",
+          "The 2022 inspection report recommends no penalty for the late filings.",
+          "A grant report names the period it covers in its first line.",
+          "Twelve sites is too few to tell whether the tool or the new manager raised the scores.",
+          "This memo describes the three sites and what each one changed."
+        ],
+        rationale: "A writer told to be fair or restrained often writes the sentence that says it was: the account is balanced, the verdict is the reader's, no conclusion is drawn. The reader can check none of it and learns nothing about the subject; delete the sentence and no fact goes with it. A scope statement is different: it tells the reader where coverage stops and where to look, so it passes, as do an absence stated as a finding, a limit of the evidence, a sentence about another document and a one-sentence signpost, which self-narration lets through on purpose. positive-form reads how a claim is made; this reads what it is about."
+      ),
+      Rule.new(
         id: "said-before", category: "sentence", unit: :sentence, severity: "info", confidence: "low",
         question: {
           "type" => "score",

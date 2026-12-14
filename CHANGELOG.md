@@ -5,6 +5,14 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## sloplint-judge
 
+### [Unreleased]
+
+- New sentence rule `self-credit` (`info`, `medium`): flags a sentence
+  that credits the document or its writer with a stance or a virtue, such
+  as being fair, withholding a verdict or leaving it to the reader, instead
+  of saying something about the subject. Scope statements, absences stated
+  as findings and one-sentence signposts pass.
+
 ### [0.4.0] - 2026-12-11
 
 - `--strict` is removed, and passing it is a usage error (exit 2) that names
