@@ -7,11 +7,12 @@ follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ### [Unreleased]
 
-- New sentence rule `self-credit` (`info`, `medium`): flags a sentence
+- New sentence rule `self-credit` (`info`, `low`): flags a sentence
   that credits the document or its writer with a stance or a virtue, such
   as being fair, withholding a verdict or leaving it to the reader, instead
   of saying something about the subject. Scope statements, absences stated
-  as findings and one-sentence signposts pass.
+  as findings, one-sentence signposts, a writer's apology, thanks or
+  values, advice to the reader, and bylines and sign-offs pass.
 
 ### [0.4.0] - 2026-12-11
 
