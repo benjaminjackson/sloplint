@@ -285,23 +285,23 @@ module Sloplint
         suggestion: "Cut it. If it marks where the evidence stops, say what was not measured or where the reader can look.",
         examples_bad: [
           "We stop short of saying whether the tool raised the scores.",
-          "This review is careful to give both vendors a fair hearing.",
-          "No verdict on the merger is offered here; that call belongs to the committee.",
-          "The clinic saw 410 patients in March, up from 260 in January. Wait times fell from five weeks to three. The note reports these numbers plainly and makes no claim beyond them."
+          "This review gives the two vendors equal room and favours neither.",
+          "Whether the merger should go ahead is left open in these pages, for the committee to settle.",
+          "The clinic saw 410 patients in March, up from 260 in January. Wait times fell from five weeks to three. The note sticks to what was counted and lets these numbers speak for themselves."
         ],
         examples_ok: [
-          "This brief covers the county's own clinics only; the two charity clinics report separately in their annual review.",
+          "The two charity clinics publish their own annual review, so their patients are not in these figures.",
           "Nobody recorded how many families were turned away before the second site opened.",
           "The 2022 inspection report recommends no penalty for the late filings.",
           "A grant report names the period it covers in its first line.",
           "Twelve sites is too few to tell whether the tool or the new manager raised the scores.",
           "This memo describes the three sites and what each one changed.",
           "The intake forms were scanned and filed in the second week of the trial.",
-          "We are sorry for the outage and for the evening it cost the teams on call.",
-          "Our office believes every benefits form should work on a phone, and we test each one on the oldest model we support.",
-          "Prepared by the county budget office, March 2023",
-          "When a figure is an estimate, say so and give the range.",
-          "We want to explain how the backup failed before we list the fixes."
+          "The outage ruined an evening for the teams on call, and that is on us.",
+          "The office holds that a benefits form nobody can finish on a phone is a broken form.",
+          "From the county budget office, March 2023",
+          "Mark each estimate as one and give its range.",
+          "How the backup failed comes first; the fixes follow it."
         ],
         rationale: "A writer told to be fair or restrained often writes the sentence that says it was: the account is balanced, the verdict is the reader's, no conclusion is drawn. The reader can check none of it and learns nothing about the subject; delete the sentence and no fact goes with it. A scope statement is different: it tells the reader where coverage stops and where to look, so it passes, as do an absence stated as a finding, a limit of the evidence, a sentence about another document and a one-sentence signpost, which self-narration lets through on purpose. A writer's apology, thanks, values or plans are about the work, not the text, and pass too. positive-form reads how a claim is made; this reads what it is about. Low, because most of what it flags in prose people wrote is something else, an editorial note or a request, so a note is a place to look."
       ),
