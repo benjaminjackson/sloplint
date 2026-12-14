@@ -264,8 +264,8 @@ module Sloplint
         flag: { level: 0 },
         message: "Explains what this reader already knows.",
         suggestion: "Cut it, or replace it with the fact this reader does not have.",
-        examples_bad: ["A database index is a data structure that speeds up lookups on a column.", "Unit tests are small programs that check that a piece of code behaves as expected.", "You led the payments migration and then ran the platform team for two years.", "You said yourself the on-call load is the main reason to move."],
-        examples_ok: ["The composite index on (tenant_id, created_at) cut the dashboard query from 900 ms to 40 ms.", "The flaky test was reading the clock; pinning it to a fixed time fixed 30 of the 31 failures.", "You will need a staging account before Monday.", "Rotate the on-call key before Friday's handoff."],
+        examples_bad: ["To sign in, you type your username and then your password, and the site checks that they match.", "Before merging, a pull request is read by reviewers who comment on the diff and approve or ask for changes.", "When the billing jobs moved to the new queue in March, you were the one who signed off on it.", "In your memo to the board last spring, you argued we should drop the Oracle licence before it renewed."],
+        examples_ok: ["The composite index on (tenant_id, created_at) cut the dashboard query from 900 ms to 40 ms.", "The flaky test was reading the clock; pinning it to a fixed time fixed 30 of the 31 failures.", "You will need a staging account before Monday.", "Rotate the deploy key before Friday's handoff."],
         rationale: "A sentence that defines a term the reader owns is written for a reader who is not there. Model prose explains; human prose in these registers assumes. The same goes for reading a reader's own past back to them: a fact is not news just because it is specific, if the reader is the one who lived it."
       ),
       Rule.new(
