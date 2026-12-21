@@ -19,10 +19,26 @@ module Sloplint
         # two items.
         KEY = "TYPESAFE_API_KEY"
 
+        # How many times one request is sent before its failure is the run's.
+        # Asking a question changes nothing on the server, so sending it
+        # again is safe.
+        TRIES = 5
+        # Too many requests, and a server briefly down: both say try later.
+        # Every other status is an answer, and asking again gets it again.
+        RETRY_STATUSES = %w[429 503].freeze
+        # A connection that failed to open or broke mid-request. A run of
+        # thousands of requests meets a reset now and then, and one reset
+        # used to end the run and drop every answer collected. Left off on
+        # purpose: a host that does not resolve, and a reply that is not
+        # HTTP or not the JSON Jev documents, which fail the same way again.
+        TRANSIENT = [Errno::ECONNRESET, Errno::ECONNREFUSED, Errno::EPIPE, Errno::ETIMEDOUT, EOFError,
+                     OpenSSL::SSL::SSLError, Net::OpenTimeout, Net::ReadTimeout, Net::WriteTimeout].freeze
+
         # key: nil means look it up (environment, then keychain; see Secret).
+        # wait: how to pause between tries; specs pass one that does not sleep.
         def initialize(url: ENV.fetch("SYSTEMONE_URL", DEFAULT_URL),
                        model: ENV.fetch("SYSTEMONE_MODEL", DEFAULT_MODEL),
-                       key: nil)
+                       key: nil, wait: ->(seconds) { sleep seconds })
           # The URL first: reading the key means the environment and then a
           # keychain subprocess, which can sit for fifteen seconds on a
           # dialog nobody can see, and a run that is about to be refused for
@@ -34,6 +50,7 @@ module Sloplint
 
           @model = model
           @key = key
+          @wait = wait
         end
 
         # The name a run would report, without building the backend or
@@ -114,12 +131,7 @@ module Sloplint
         def cost_usd(usage) = self.class.cost_usd(usage)
 
         def ask(state, questions)
-          http = Net::HTTP.new(@url.host, @url.port, *@proxy)
-          http.use_ssl = true
-          http.read_timeout = 90
-          req = Net::HTTP::Post.new(@url.request_uri, "Content-Type" => "application/json", "Authorization" => "Bearer #{@key}")
-          req.body = JSON.generate({ "state" => state, "model" => @model, "questions" => questions })
-          res = http.request(req)
+          res = post(JSON.generate({ "state" => state, "model" => @model, "questions" => questions }))
           raise BackendError, "#{@url.host} returned #{res.code}: #{res.body.to_s[0, 200]}" unless res.code == "200"
 
           body = JSON.parse(res.body)
@@ -154,6 +166,43 @@ module Sloplint
         end
 
         private
+
+        # Sends the request, and sends it again after a connection failure or
+        # a 429 or 503, up to TRIES times, waiting longer each time. The last
+        # failure is returned or raised as it came, for `ask` to report. Each
+        # try opens a new connection, so a reset one is never reused.
+        def post(body)
+          tries = 0
+          loop do
+            tries += 1
+            begin
+              http = Net::HTTP.new(@url.host, @url.port, *@proxy)
+              http.use_ssl = true
+              http.read_timeout = 90
+              req = Net::HTTP::Post.new(@url.request_uri, "Content-Type" => "application/json", "Authorization" => "Bearer #{@key}")
+              req.body = body
+              res = http.request(req)
+            rescue *TRANSIENT
+              raise if tries >= TRIES
+
+              @wait.call(delay(tries))
+              next
+            end
+            return res unless RETRY_STATUSES.include?(res.code) && tries < TRIES
+
+            @wait.call(delay(tries, res))
+          end
+        end
+
+        # Seconds before the next try: what the server's Retry-After asks for,
+        # up to a minute, else 2 s doubling each try, with up to a second of
+        # jitter so threads that failed together do not retry together.
+        def delay(tries, res = nil)
+          asked = Integer(res["Retry-After"].to_s, 10, exception: false) if res
+          return asked.clamp(0, 60) if asked
+
+          (2 * 2**(tries - 1)) + rand
+        end
 
         # Jev returns score probabilities keyed by level index as strings, choice
         # probabilities keyed by option, and a noul as one float under "noul".
