@@ -508,11 +508,14 @@ RSpec.describe Sloplint::Judge::Engine do
       expect(waits).to eq([7])
     end
 
-    it "retries a 429 too" do
-      http = jev_http
-      allow(http).to receive(:request).and_return(status("429"), ok)
-      expect(ask_recording.top).to eq(1)
-      expect(waits.size).to eq(1)
+    it "retries a 429, a 502 and a 504 too" do
+      %w[429 502 504].each do |code|
+        waits.clear
+        http = jev_http
+        allow(http).to receive(:request).and_return(status(code), ok)
+        expect(ask_recording.top).to eq(1)
+        expect(waits.size).to eq(1)
+      end
     end
 
     it "says the backend returned 503 when every try does" do

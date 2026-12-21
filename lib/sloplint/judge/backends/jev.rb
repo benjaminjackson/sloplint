@@ -25,8 +25,10 @@ module Sloplint
         # a retry can cost a second request.
         TRIES = 5
         # Too many requests, and a server briefly down: both say try later.
+        # 502 and 504 are a gateway saying the server is briefly unreachable
+        # or overloaded, like 503; the API sheds load with 5xx under traffic.
         # Every other status is an answer, and asking again gets it again.
-        RETRY_STATUSES = %w[429 503].freeze
+        RETRY_STATUSES = %w[429 502 503 504].freeze
         # A connection that failed to open or broke mid-request. A run of
         # thousands of requests meets a reset now and then, and one reset
         # used to end the run and drop every answer collected. Left off on
