@@ -467,7 +467,7 @@ RSpec.describe Sloplint::Judge::Engine do
       instance_double(Net::HTTPResponse, code: "200", body: body)
     end
 
-    def ask_recording(waits)
+    def ask_recording
       Sloplint::Judge::Backends::Jev.new(url: "https://api.typesafe.ai/v1", key: "k", wait: ->(s) { waits << s })
                                     .ask({}, { "q" => { "type" => "score", "criteria" => %w[a b] } }).fetch("q")
     end
@@ -487,7 +487,7 @@ RSpec.describe Sloplint::Judge::Engine do
 
         ok
       end
-      expect(ask_recording(waits).top).to eq(1)
+      expect(ask_recording.top).to eq(1)
       expect(http).to have_received(:request).exactly(3).times
       expect(waits.size).to eq(2)
       expect(waits[1]).to be > waits[0]
@@ -496,7 +496,7 @@ RSpec.describe Sloplint::Judge::Engine do
     it "raises BackendError after the last try when the connection always fails" do
       http = jev_http
       allow(http).to receive(:request).and_raise(Errno::ECONNRESET, "SSL_connect")
-      expect { ask_recording(waits) }.to raise_error(Sloplint::Judge::BackendError, /ECONNRESET.*SSL_connect/)
+      expect { ask_recording }.to raise_error(Sloplint::Judge::BackendError, /ECONNRESET.*SSL_connect/)
       expect(http).to have_received(:request).exactly(tries).times
       expect(waits.size).to eq(tries - 1)
     end
@@ -504,21 +504,21 @@ RSpec.describe Sloplint::Judge::Engine do
     it "waits as long as a 503's Retry-After asks, then answers" do
       http = jev_http
       allow(http).to receive(:request).and_return(status("503", "7"), ok)
-      expect(ask_recording(waits).top).to eq(1)
+      expect(ask_recording.top).to eq(1)
       expect(waits).to eq([7])
     end
 
     it "retries a 429 too" do
       http = jev_http
       allow(http).to receive(:request).and_return(status("429"), ok)
-      expect(ask_recording(waits).top).to eq(1)
+      expect(ask_recording.top).to eq(1)
       expect(waits.size).to eq(1)
     end
 
     it "says the backend returned 503 when every try does" do
       http = jev_http
       allow(http).to receive(:request).and_return(status("503"))
-      expect { ask_recording(waits) }.to raise_error(Sloplint::Judge::BackendError, /returned 503/)
+      expect { ask_recording }.to raise_error(Sloplint::Judge::BackendError, /returned 503/)
       expect(http).to have_received(:request).exactly(tries).times
     end
 
@@ -526,7 +526,7 @@ RSpec.describe Sloplint::Judge::Engine do
     it "does not retry a 400" do
       http = jev_http
       allow(http).to receive(:request).and_return(status("400", nil, "bad request"))
-      expect { ask_recording(waits) }.to raise_error(Sloplint::Judge::BackendError, /returned 400/)
+      expect { ask_recording }.to raise_error(Sloplint::Judge::BackendError, /returned 400/)
       expect(http).to have_received(:request).once
       expect(waits).to eq([])
     end
@@ -536,7 +536,7 @@ RSpec.describe Sloplint::Judge::Engine do
     it "does not retry a malformed body" do
       http = jev_http
       allow(http).to receive(:request).and_return(instance_double(Net::HTTPResponse, code: "200", body: "[]"))
-      expect { ask_recording(waits) }.to raise_error(Sloplint::Judge::BackendError, /malformed body/)
+      expect { ask_recording }.to raise_error(Sloplint::Judge::BackendError, /malformed body/)
       expect(http).to have_received(:request).once
       expect(waits).to eq([])
     end

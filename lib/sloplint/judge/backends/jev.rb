@@ -20,8 +20,9 @@ module Sloplint
         KEY = "TYPESAFE_API_KEY"
 
         # How many times one request is sent before its failure is the run's.
-        # Asking a question changes nothing on the server, so sending it
-        # again is safe.
+        # Sending a question again does not change its answer. But a request
+        # that timed out or reset after it was sent may already be billed, so
+        # a retry can cost a second request.
         TRIES = 5
         # Too many requests, and a server briefly down: both say try later.
         # Every other status is an answer, and asking again gets it again.
@@ -29,10 +30,11 @@ module Sloplint
         # A connection that failed to open or broke mid-request. A run of
         # thousands of requests meets a reset now and then, and one reset
         # used to end the run and drop every answer collected. Left off on
-        # purpose: a host that does not resolve, and a reply that is not
-        # HTTP or not the JSON Jev documents, which fail the same way again.
+        # purpose, because each fails the same way on every try: a host that
+        # does not resolve, an SSL error (a certificate that fails to verify
+        # is one), and a reply that is not HTTP or not the JSON Jev documents.
         TRANSIENT = [Errno::ECONNRESET, Errno::ECONNREFUSED, Errno::EPIPE, Errno::ETIMEDOUT, EOFError,
-                     OpenSSL::SSL::SSLError, Net::OpenTimeout, Net::ReadTimeout, Net::WriteTimeout].freeze
+                     Net::OpenTimeout, Net::ReadTimeout, Net::WriteTimeout].freeze
 
         # key: nil means look it up (environment, then keychain; see Secret).
         # wait: how to pause between tries; specs pass one that does not sleep.
@@ -172,36 +174,31 @@ module Sloplint
         # failure is returned or raised as it came, for `ask` to report. Each
         # try opens a new connection, so a reset one is never reused.
         def post(body)
-          tries = 0
-          loop do
-            tries += 1
-            begin
+          1.upto(TRIES) do |try|
+            res = begin
               http = Net::HTTP.new(@url.host, @url.port, *@proxy)
               http.use_ssl = true
               http.read_timeout = 90
               req = Net::HTTP::Post.new(@url.request_uri, "Content-Type" => "application/json", "Authorization" => "Bearer #{@key}")
               req.body = body
-              res = http.request(req)
+              http.request(req)
             rescue *TRANSIENT
-              raise if tries >= TRIES
-
-              @wait.call(delay(tries))
-              next
+              raise if try == TRIES
             end
-            return res unless RETRY_STATUSES.include?(res.code) && tries < TRIES
+            return res if res && (try == TRIES || !RETRY_STATUSES.include?(res.code))
 
-            @wait.call(delay(tries, res))
+            @wait.call(delay(try, res))
           end
         end
 
         # Seconds before the next try: what the server's Retry-After asks for,
         # up to a minute, else 2 s doubling each try, with up to a second of
         # jitter so threads that failed together do not retry together.
-        def delay(tries, res = nil)
+        def delay(try, res)
           asked = Integer(res["Retry-After"].to_s, 10, exception: false) if res
           return asked.clamp(0, 60) if asked
 
-          (2 * 2**(tries - 1)) + rand
+          2**try + rand
         end
 
         # Jev returns score probabilities keyed by level index as strings, choice
