@@ -455,6 +455,96 @@ RSpec.describe Sloplint::Judge::Engine do
     end
   end
 
+  # One reset used to end a run of thousands of requests and drop every
+  # answer. A request is safe to send again, so a connection failure, a 429
+  # or a 503 is tried again after a growing wait, and only the last failure
+  # is the run's.
+  describe "retrying a Jev request" do
+    let(:tries) { Sloplint::Judge::Backends::Jev::TRIES }
+    let(:waits) { [] }
+    let(:ok) do
+      body = JSON.generate("usage" => {}, "answers" => { "q" => { "probabilities" => { "0" => 0.2, "1" => 0.8 } } })
+      instance_double(Net::HTTPResponse, code: "200", body: body)
+    end
+
+    def ask_recording
+      Sloplint::Judge::Backends::Jev.new(url: "https://api.typesafe.ai/v1", key: "k", wait: ->(s) { waits << s })
+                                    .ask({}, { "q" => { "type" => "score", "criteria" => %w[a b] } }).fetch("q")
+    end
+
+    def status(code, retry_after = nil, body = "busy")
+      res = instance_double(Net::HTTPResponse, code: code, body: body)
+      allow(res).to receive(:[]).with("Retry-After").and_return(retry_after)
+      res
+    end
+
+    it "answers after a connection that fails twice, waiting longer each time" do
+      http = jev_http
+      calls = 0
+      allow(http).to receive(:request) do
+        calls += 1
+        raise Errno::ECONNRESET, "SSL_connect" if calls <= 2
+
+        ok
+      end
+      expect(ask_recording.top).to eq(1)
+      expect(http).to have_received(:request).exactly(3).times
+      expect(waits.size).to eq(2)
+      expect(waits[1]).to be > waits[0]
+    end
+
+    it "raises BackendError after the last try when the connection always fails" do
+      http = jev_http
+      allow(http).to receive(:request).and_raise(Errno::ECONNRESET, "SSL_connect")
+      expect { ask_recording }.to raise_error(Sloplint::Judge::BackendError, /ECONNRESET.*SSL_connect/)
+      expect(http).to have_received(:request).exactly(tries).times
+      expect(waits.size).to eq(tries - 1)
+    end
+
+    it "waits as long as a 503's Retry-After asks, then answers" do
+      http = jev_http
+      allow(http).to receive(:request).and_return(status("503", "7"), ok)
+      expect(ask_recording.top).to eq(1)
+      expect(waits).to eq([7])
+    end
+
+    it "retries a 429, a 502 and a 504 too" do
+      %w[429 502 504].each do |code|
+        waits.clear
+        http = jev_http
+        allow(http).to receive(:request).and_return(status(code), ok)
+        expect(ask_recording.top).to eq(1)
+        expect(waits.size).to eq(1)
+      end
+    end
+
+    it "says the backend returned 503 when every try does" do
+      http = jev_http
+      allow(http).to receive(:request).and_return(status("503"))
+      expect { ask_recording }.to raise_error(Sloplint::Judge::BackendError, /returned 503/)
+      expect(http).to have_received(:request).exactly(tries).times
+    end
+
+    # Any other 4xx is the server's answer, and asking again gets it again.
+    it "does not retry a 400" do
+      http = jev_http
+      allow(http).to receive(:request).and_return(status("400", nil, "bad request"))
+      expect { ask_recording }.to raise_error(Sloplint::Judge::BackendError, /returned 400/)
+      expect(http).to have_received(:request).once
+      expect(waits).to eq([])
+    end
+
+    # The retry wraps the request, not the reading: a malformed body is
+    # malformed again on every try.
+    it "does not retry a malformed body" do
+      http = jev_http
+      allow(http).to receive(:request).and_return(instance_double(Net::HTTPResponse, code: "200", body: "[]"))
+      expect { ask_recording }.to raise_error(Sloplint::Judge::BackendError, /malformed body/)
+      expect(http).to have_received(:request).once
+      expect(waits).to eq([])
+    end
+  end
+
   # The doubled Net::HTTP every Jev example posts through.
   def jev_http
     require "sloplint/judge/backends/jev"
@@ -466,7 +556,7 @@ RSpec.describe Sloplint::Judge::Engine do
   end
 
   def jev_ask(question = { "type" => "score", "criteria" => %w[a b] }, klass = nil)
-    (klass || Sloplint::Judge::Backends::Jev).new(url: "https://api.typesafe.ai/v1", key: "k")
+    (klass || Sloplint::Judge::Backends::Jev).new(url: "https://api.typesafe.ai/v1", key: "k", wait: ->(_) {})
                                              .ask({}, { "q" => question }).fetch("q")
   end
 
