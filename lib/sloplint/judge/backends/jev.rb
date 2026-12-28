@@ -20,9 +20,10 @@ module Sloplint
         KEY = "TYPESAFE_API_KEY"
 
         # How many times one request is sent before its failure is the run's.
-        # Sending a question again does not change its answer. But a request
-        # that timed out or reset after it was sent may already be billed, so
-        # a retry can cost a second request.
+        # A retry is safe because the failed request gave no answer, so there
+        # is nothing for the new one to disagree with. But a request that timed
+        # out or reset after it was sent may already be billed, so a retry can
+        # cost a second request.
         TRIES = 5
         # Too many requests, and a server briefly down: both say try later.
         # 502 and 504 are a gateway saying the server is briefly unreachable

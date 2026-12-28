@@ -132,7 +132,7 @@ end
 
 # Score every unit of every text with every rule, twice for the agreement rate. The score is the
 # expected level, so higher is better prose and level 0 (the flagged level) is the bottom. Returns
-# [{rule:, side:, score:, flagged:, confidence:, flagged_again:, confidence_again:}].
+# [{rule:, side:, score:, flagged:, confidence:, flagged_again:}].
 def score(texts, side, rules, backend, reg, reader)
   eng = Sloplint::Judge::Engine
   register = reader || READER.fetch(reg)
@@ -149,7 +149,7 @@ def score(texts, side, rules, backend, reg, reader)
     q.keys.map do |id|
       rule = rules.find { |r| r.id == id }
       { rule: id, side: side, score: a[id].probabilities.each_with_index.sum { |p, i| p * i }, flagged: eng.flagged?(rule, a[id]),
-        confidence: a[id].confidence, flagged_again: eng.flagged?(rule, b[id]), confidence_again: b[id].confidence }
+        confidence: a[id].confidence, flagged_again: eng.flagged?(rule, b[id]) }
     end
   end
 end
@@ -207,7 +207,7 @@ def run(opts)
 
   # A rare flag barely moves the rank statistic above: most units sit at the clean level on
   # both sides, and small differences in how surely they sit there decide the order. The
-  # count of units `check` would report is the other half of the picture.
+  # count of units `check --min-confidence medium` would report is the other half of the picture.
   puts "\nflagged units at confidence >= 0.5 (what check reports at --min-confidence medium), per side"
   table.(["human"] + sides) do |rows, _|
     rows.empty? ? "-" : "#{rows.count { |x| x[:flagged] && x[:confidence] >= 0.5 }} / #{rows.size}"
@@ -222,10 +222,9 @@ def run(opts)
 
   # The pooled rate above counts every unit, and almost every unit is clean
   # in both runs, so one rule whose notes come and go hides behind the rest.
-  # Per rule, and with a column for what a default `check` reports: flagged
-  # at confidence >= 0.5. Among units reported in either run, the share
-  # reported in both.
-  reported = ->(flagged, confidence) { flagged && confidence >= BANDS["medium"] }
+  # Per rule, and with a column for what a default `check` reports: every
+  # flagged unit, because the default --min-confidence is low. Among units
+  # reported in either run, the share reported in both.
   puts "\ncheck agreement by rule and band   (units, % agreeing; reported = of units a default check reports in either run, % reported in both)"
   idw = [rules.map { |r| r.id.size }.max, 16].max
   puts format("  %-*s %s", idw, "rule", (BANDS.keys.map { |b| ">= #{b}" } + ["reported"]).map { |c| c.rjust(16) }.join)
@@ -237,11 +236,11 @@ def run(opts)
       pct = rows.empty? ? nil : 100.0 * rows.count { |x| x[:flagged] == x[:flagged_again] } / rows.size
       rows.empty? ? "-" : format("%d %5.1f%%", rows.size, pct)
     end
-    either = of_rule.select { |x| reported.(x[:flagged], x[:confidence]) || reported.(x[:flagged_again], x[:confidence_again]) }
-    both = either.count { |x| reported.(x[:flagged], x[:confidence]) && reported.(x[:flagged_again], x[:confidence_again]) }
+    either = of_rule.select { |x| x[:flagged] || x[:flagged_again] }
+    both = either.count { |x| x[:flagged] && x[:flagged_again] }
     cells << (either.empty? ? "-" : format("%d %5.1f%%", either.size, 100.0 * both / either.size))
-    # The stability gate: a rule on by default whose reported notes repeat in under 90 percent.
-    short << [r.id, 100.0 * both / either.size, either.size] if r.confidence != "low" && !either.empty? && 100.0 * both / either.size < 90
+    # The stability gate: a rule whose reported notes repeat in under 90 percent. Every rule is on by default.
+    short << [r.id, 100.0 * both / either.size, either.size] if !either.empty? && 100.0 * both / either.size < 90
     puts format("  %-*s %s", idw, r.id, cells.map { |c| c.rjust(16) }.join)
   end
 
